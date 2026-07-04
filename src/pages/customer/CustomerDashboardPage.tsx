@@ -39,6 +39,7 @@ export default function CustomerDashboardPage() {
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [activeQuarter, setActiveQuarter] = useState<Quarter | null>(null);
   const [currentAssignment, setCurrentAssignment] = useState<FeedbackAssignment | null | undefined>(undefined);
+  const [pendingForms, setPendingForms] = useState<(FeedbackAssignment & { quarter_label: string })[]>([]);
   const [lastQuarterLabel, setLastQuarterLabel] = useState('');
   const [sectionStats, setSectionStats] = useState<SectionStat[]>([]);
   const [loading, setLoading] = useState(true);
@@ -78,6 +79,23 @@ export default function CustomerDashboardPage() {
       } else {
         setCurrentAssignment(null);
       }
+
+      // 4. Every pending (assigned but not submitted) form, across all quarters
+      const { data: pendingRaw } = await supabase
+        .from('feedback_assignments')
+        .select('*, quarters(label, year, quarter_number)')
+        .eq('customer_id', customer_.id)
+        .eq('status', 'pending');
+
+      const pendingRows = (pendingRaw ?? []) as any[];
+      const pendingList = pendingRows
+        .map(row => ({ ...row, quarter_label: row.quarters?.label ?? row.quarter_id }))
+        .sort((a, b) =>
+          (b.quarters?.year ?? 0) - (a.quarters?.year ?? 0) ||
+          (b.quarters?.quarter_number ?? 0) - (a.quarters?.quarter_number ?? 0)
+        );
+
+      setPendingForms(pendingList);
 
       // 5. Most recent submitted assignment for score display
       const { data: submittedRaw } = await supabase
@@ -178,23 +196,7 @@ export default function CustomerDashboardPage() {
             No feedback form has been sent for {quarterLabel} yet.
           </p>
         </div>
-      ) : currentAssignment === undefined ? null : currentAssignment.status === 'pending' ? (
-        <div className="rounded-xl p-5 bg-accent/10 border border-accent/20">
-          <p className="text-sm font-medium text-foreground">
-            Your {quarterLabel} feedback is pending
-          </p>
-          <p className="text-xs text-muted-foreground mt-1">
-            {customer.expat_type === 'new' ? 'New expat' : 'Existing expat'} · Please complete your feedback form
-          </p>
-          <Button
-            onClick={() => navigate('/customer/feedback')}
-            className="mt-3 bg-accent hover:bg-accent/90 text-accent-foreground"
-            size="sm"
-          >
-            Fill Form Now <ArrowRight className="w-3.5 h-3.5 ml-1" />
-          </Button>
-        </div>
-      ) : (
+      ) : currentAssignment === undefined || currentAssignment.status === 'pending' ? null : (
         <div className="rounded-xl p-5 bg-emerald-500/10 border border-emerald-500/20">
           <p className="text-sm font-medium text-foreground">
             You submitted your {quarterLabel} feedback on{' '}
@@ -210,6 +212,44 @@ export default function CustomerDashboardPage() {
           >
             <Eye className="w-3.5 h-3.5 mr-1" /> View Submission
           </Button>
+        </div>
+      )}
+
+      {/* Pending forms — assigned but not yet submitted, across every quarter */}
+      {pendingForms.length > 0 && (
+        <div>
+          <h2 className="text-sm font-semibold text-foreground mb-3">
+            Pending Feedback Forms
+          </h2>
+          <div className="space-y-3">
+            {pendingForms.map(item => {
+              const isCurrent = item.quarter_id === activeQuarter?.id;
+              return (
+                <div
+                  key={item.id}
+                  className="rounded-xl p-4 bg-accent/10 border border-accent/20 flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-foreground">
+                      {item.quarter_label} feedback is pending
+                    </p>
+                    {isCurrent && (
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {customer.expat_type === 'new' ? 'New expat' : 'Existing expat'}
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    onClick={() => navigate(isCurrent ? '/customer/feedback' : '/customer/previous-feedback')}
+                    className="bg-accent hover:bg-accent/90 text-accent-foreground shrink-0"
+                    size="sm"
+                  >
+                    Fill Now <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

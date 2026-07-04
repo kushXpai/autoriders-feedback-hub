@@ -1,7 +1,8 @@
 // src/pages/customer/CustomerPreviousFeedbackPage.tsx
-import { useState, useEffect } from 'react';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { ArrowLeft, Loader2, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 import { supabase } from '@/supabase/client';
 import { cn } from '@/lib/utils';
 import type { FeedbackAssignment, FeedbackResponse, Question, QuestionSection } from '@/types/database.types';
@@ -42,13 +43,14 @@ function getScoreLabel(score: number) {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-interface SubmittedAssignment extends FeedbackAssignment {
+interface AssignmentItem extends FeedbackAssignment {
   quarter_label: string;
-  is_new: boolean;
+  quarter_year: number;
+  quarter_number: number;
 }
 
 interface DetailData {
-  assignment: SubmittedAssignment;
+  assignment: AssignmentItem;
   responses: FeedbackResponse[];
   questions: Question[];
   comment: string | null;
@@ -57,23 +59,30 @@ interface DetailData {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function CustomerPreviousFeedbackPage() {
-  const [loading, setLoading]                           = useState(true);
-  const [submitted, setSubmitted]                       = useState<SubmittedAssignment[]>([]);
-  const [allQuestions, setAllQuestions]                 = useState<Question[]>([]);
-  const [viewingId, setViewingId]                       = useState<number | null>(null);
-  const [detail, setDetail]                             = useState<DetailData | null>(null);
-  const [detailLoading, setDetailLoading]               = useState(false);
+  const [loading, setLoading]             = useState(true);
+  const [isNew, setIsNew]                 = useState(false);
+  const [assignments, setAssignments]     = useState<AssignmentItem[]>([]);
+  const [allQuestions, setAllQuestions]   = useState<Question[]>([]);
+  const [viewingId, setViewingId]         = useState<number | null>(null);
+  const [detail, setDetail]               = useState<DetailData | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
 
-  // ─── Fetch list of submitted assignments on mount ───────────────────────────
+  // fill-form state (used when the selected assignment is still pending)
+  const [answers, setAnswers]         = useState<Record<number, 1 | 2 | 3 | 4>>({});
+  const [comment, setComment]         = useState('');
+  const [attempted, setAttempted]     = useState(false);
+  const [submitting, setSubmitting]   = useState(false);
+  const [submitted, setSubmitted]     = useState(false);
+  const [submittedAt, setSubmittedAt] = useState<Date | null>(null);
+
+  // ─── Fetch ALL assignments (pending + submitted) on mount ───────────────────
   useEffect(() => {
     (async () => {
       setLoading(true);
 
-      // Get logged-in user
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) { setLoading(false); return; }
 
-      // Get customer record
       const { data: customerRow } = await (supabase as any)
         .from('customers')
         .select('id, expat_type')
@@ -81,34 +90,26 @@ export default function CustomerPreviousFeedbackPage() {
         .single();
 
       if (!customerRow) { setLoading(false); return; }
+      setIsNew((customerRow as any).expat_type === 'new');
 
-      // Get all submitted assignments for this customer, newest first
-      const { data: assignments } = await (supabase as any)
+      // Every assignment for this customer, any status, any quarter
+      const { data: rows } = await (supabase as any)
         .from('feedback_assignments')
-        .select('*')
-        .eq('customer_id', (customerRow as any).id)
-        .eq('status', 'submitted')
-        .order('submitted_at', { ascending: false });
+        .select('*, quarters(label, year, quarter_number)')
+        .eq('customer_id', (customerRow as any).id);
 
-      if (!assignments || assignments.length === 0) { setLoading(false); return; }
-
-      // Get quarter labels for all assignment quarter_ids
-      const quarterIds = [...new Set((assignments as any[]).map((a) => a.quarter_id))];
-      const { data: quarters } = await (supabase as any)
-        .from('quarters')
-        .select('id, label')
-        .in('id', quarterIds);
-
-      const quarterMap = Object.fromEntries(((quarters ?? []) as any[]).map((q) => [q.id, q.label]));
-
-      // Build enriched list
-      const enriched: SubmittedAssignment[] = (assignments as any[]).map(a => ({
-        ...a,
-        quarter_label: quarterMap[a.quarter_id] ?? a.quarter_id,
-        is_new: (customerRow as any).expat_type === 'new',
+      const enriched: AssignmentItem[] = ((rows ?? []) as any[]).map(row => ({
+        ...row,
+        quarter_label: row.quarters?.label ?? row.quarter_id,
+        quarter_year: row.quarters?.year ?? 0,
+        quarter_number: row.quarters?.quarter_number ?? 0,
       }));
 
-      // Fetch all active questions once (used when viewing detail)
+      // Most recent quarter first
+      enriched.sort((a, b) =>
+        b.quarter_year - a.quarter_year || b.quarter_number - a.quarter_number
+      );
+
       const { data: questions } = await (supabase as any)
         .from('questions')
         .select('*')
@@ -116,49 +117,110 @@ export default function CustomerPreviousFeedbackPage() {
         .order('question_number', { ascending: true });
 
       setAllQuestions((questions ?? []) as Question[]);
-      setSubmitted(enriched);
+      setAssignments(enriched);
       setLoading(false);
     })();
   }, []);
 
-  // ─── Fetch detail when user clicks View ─────────────────────────────────────
+  // ─── Fetch detail when user opens an assignment ─────────────────────────────
   useEffect(() => {
     if (viewingId === null) { setDetail(null); return; }
 
     (async () => {
       setDetailLoading(true);
+      setAnswers({});
+      setComment('');
+      setAttempted(false);
+      setSubmitted(false);
+      setSubmittedAt(null);
 
-      const assignment = submitted.find(a => a.id === viewingId);
+      const assignment = assignments.find(a => a.id === viewingId);
       if (!assignment) { setDetailLoading(false); return; }
 
-      // Fetch responses for this assignment
-      const { data: responses } = await (supabase as any)
-        .from('feedback_responses')
-        .select('*')
-        .eq('assignment_id', viewingId);
+      let responses: FeedbackResponse[] = [];
+      let commentText: string | null = null;
 
-      // Fetch comment
-      const { data: commentRow } = await (supabase as any)
-        .from('feedback_comments')
-        .select('comment')
-        .eq('assignment_id', viewingId)
-        .single();
+      if (assignment.status === 'submitted') {
+        const { data: respRows } = await (supabase as any)
+          .from('feedback_responses')
+          .select('*')
+          .eq('assignment_id', viewingId);
+        responses = (respRows ?? []) as FeedbackResponse[];
 
-      // Filter questions relevant for this submission
-      const applicableQuestions = allQuestions.filter(q =>
-        assignment.is_new || !q.is_new_expat_only
-      );
+        const { data: commentRow } = await (supabase as any)
+          .from('feedback_comments')
+          .select('comment')
+          .eq('assignment_id', viewingId)
+          .single();
+        commentText = (commentRow as any)?.comment ?? null;
+      }
+
+      const applicableQuestions = allQuestions.filter(q => isNew || !q.is_new_expat_only);
 
       setDetail({
         assignment,
-        responses: (responses ?? []) as FeedbackResponse[],
+        responses,
         questions: applicableQuestions,
-        comment: (commentRow as any)?.comment ?? null,
+        comment: commentText,
       });
 
       setDetailLoading(false);
     })();
   }, [viewingId]);
+
+  const applicableQuestions = useMemo(() => detail?.questions ?? [], [detail]);
+
+  // ─── Submit handler (for pending assignments opened from this page) ────────
+  const handleSubmit = async () => {
+    if (!detail) return;
+
+    const totalQuestions = applicableQuestions.length;
+    const answeredCount  = Object.keys(answers).length;
+
+    if (answeredCount < totalQuestions) {
+      setAttempted(true);
+      return;
+    }
+
+    setSubmitting(true);
+    const assignmentId = detail.assignment.id;
+
+    const responseRows = applicableQuestions.map(q => ({
+      assignment_id: assignmentId,
+      question_id:   q.id,
+      score:         answers[q.id],
+    }));
+
+    const { error: respError } = await (supabase as any)
+      .from('feedback_responses')
+      .insert(responseRows);
+
+    if (respError) {
+      console.error('Error saving responses:', respError.message);
+      setSubmitting(false);
+      return;
+    }
+
+    if (comment.trim()) {
+      await (supabase as any).from('feedback_comments').insert({
+        assignment_id: assignmentId,
+        comment:       comment.trim(),
+      });
+    }
+
+    const now = new Date().toISOString();
+    await (supabase.from('feedback_assignments') as any)
+      .update({ status: 'submitted', submitted_at: now })
+      .eq('id', assignmentId);
+
+    setAssignments(prev => prev.map(a =>
+      a.id === assignmentId ? { ...a, status: 'submitted' as any, submitted_at: now } : a
+    ));
+
+    setSubmittedAt(new Date());
+    setSubmitting(false);
+    setSubmitted(true);
+  };
 
   // ─── Loading state ───────────────────────────────────────────────────────────
 
@@ -176,65 +238,190 @@ export default function CustomerPreviousFeedbackPage() {
     if (detailLoading || !detail) {
       return (
         <div className="flex items-center justify-center py-24 text-muted-foreground">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading submission…
+          <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading form…
         </div>
       );
     }
 
-    const { assignment, responses, questions, comment } = detail;
+    const { assignment, responses, comment: existingComment } = detail;
 
-    return (
-      <div className="animate-fade-in-up space-y-5 max-w-lg mx-auto md:max-w-none">
-        <Button
-          variant="ghost"
-          onClick={() => setViewingId(null)}
-          className="text-muted-foreground -ml-2"
-        >
-          <ArrowLeft className="w-4 h-4 mr-1" /> Back to History
-        </Button>
+    const BackButton = () => (
+      <Button
+        variant="ghost"
+        onClick={() => setViewingId(null)}
+        className="text-muted-foreground -ml-2"
+      >
+        <ArrowLeft className="w-4 h-4 mr-1" /> Back to History
+      </Button>
+    );
 
-        <div className="flex items-center justify-between">
-          <h1 className="text-xl font-semibold text-foreground">{assignment.quarter_label} Feedback</h1>
-          <span className={cn(
-            'text-xs font-medium px-2.5 py-1 rounded-full capitalize',
-            assignment.is_new ? 'bg-accent/15 text-accent' : 'bg-muted text-muted-foreground'
-          )}>
-            {assignment.is_new ? 'New' : 'Existing'} Expat
-          </span>
+    // Just submitted right now — thank you screen
+    if (submitted && submittedAt) {
+      return (
+        <div className="animate-fade-in-up space-y-3 max-w-lg mx-auto md:max-w-2xl">
+          <BackButton />
+          <div className="bg-card rounded-xl border border-border p-8 text-center shadow-sm">
+            <div className="w-16 h-16 rounded-full bg-emerald-500/15 flex items-center justify-center mx-auto mb-4">
+              <CheckCircle2 className="w-8 h-8 text-emerald-500" />
+            </div>
+            <h2 className="text-xl font-semibold text-foreground">Thank you for your feedback</h2>
+            <p className="text-sm text-muted-foreground mt-2">
+              Your {assignment.quarter_label} form was submitted on{' '}
+              {submittedAt.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+              {' '}at{' '}
+              {submittedAt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}.
+            </p>
+          </div>
         </div>
+      );
+    }
 
-        {sectionKeys.map(sectionKey => {
-          if (sectionKey === 'service_initiation' && !assignment.is_new) return null;
-          const sectionQuestions = questions.filter(q => q.section === sectionKey);
-          if (sectionQuestions.length === 0) return null;
-          return (
-            <div key={sectionKey}>
-              <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground mb-3">
-                {sectionLabels[sectionKey]}
-              </h3>
-              <div className="space-y-3">
-                {sectionQuestions.map(q => {
-                  const resp = responses.find(r => r.question_id === q.id);
-                  if (!resp) return null;
-                  return (
-                    <div key={q.id} className="bg-card rounded-xl border border-border p-4 shadow-sm">
-                      <div className="flex items-start gap-3">
-                        <span className="text-xs text-muted-foreground font-mono mt-0.5 w-6 shrink-0">
-                          Q{q.question_number}
-                        </span>
-                        <div className="flex-1">
-                          <p className="text-sm text-foreground leading-snug">{q.text}</p>
-                          <div className="flex items-center gap-2 mt-2">
-                            <span className={cn(
-                              'w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-white',
-                              getScoreColor(resp.score)
-                            )}>
-                              {resp.score}
-                            </span>
-                            <span className="text-xs text-muted-foreground">{getScoreLabel(resp.score)}</span>
+    // Already submitted — read-only view
+    if (assignment.status === 'submitted') {
+      return (
+        <div className="animate-fade-in-up space-y-5 max-w-lg mx-auto md:max-w-none">
+          <BackButton />
+
+          <div className="flex items-center justify-between">
+            <h1 className="text-xl font-semibold text-foreground">{assignment.quarter_label} Feedback</h1>
+            <span className={cn(
+              'text-xs font-medium px-2.5 py-1 rounded-full capitalize',
+              isNew ? 'bg-accent/15 text-accent' : 'bg-muted text-muted-foreground'
+            )}>
+              {isNew ? 'New' : 'Existing'} Expat
+            </span>
+          </div>
+
+          {sectionKeys.map(sectionKey => {
+            if (sectionKey === 'service_initiation' && !isNew) return null;
+            const sectionQuestions = applicableQuestions.filter(q => q.section === sectionKey);
+            if (sectionQuestions.length === 0) return null;
+            return (
+              <div key={sectionKey}>
+                <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground mb-3">
+                  {sectionLabels[sectionKey]}
+                </h3>
+                <div className="space-y-3">
+                  {sectionQuestions.map(q => {
+                    const resp = responses.find(r => r.question_id === q.id);
+                    if (!resp) return null;
+                    return (
+                      <div key={q.id} className="bg-card rounded-xl border border-border p-4 shadow-sm">
+                        <div className="flex items-start gap-3">
+                          <span className="text-xs text-muted-foreground font-mono mt-0.5 w-6 shrink-0">
+                            Q{q.question_number}
+                          </span>
+                          <div className="flex-1">
+                            <p className="text-sm text-foreground leading-snug">{q.text}</p>
+                            <div className="flex items-center gap-2 mt-2">
+                              <span className={cn(
+                                'w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-white',
+                                getScoreColor(resp.score)
+                              )}>
+                                {resp.score}
+                              </span>
+                              <span className="text-xs text-muted-foreground">{getScoreLabel(resp.score)}</span>
+                            </div>
                           </div>
                         </div>
                       </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+
+          {existingComment && (
+            <div>
+              <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground mb-2">
+                Your Comment
+              </h3>
+              <p className="text-sm text-muted-foreground bg-muted/50 rounded-lg p-3 leading-relaxed">
+                {existingComment}
+              </p>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // Pending — fill it in right here
+    const answeredCount  = Object.keys(answers).length;
+    const totalQuestions = applicableQuestions.length;
+    const progress        = totalQuestions > 0 ? (answeredCount / totalQuestions) * 100 : 0;
+    const allAnswered     = answeredCount === totalQuestions;
+
+    return (
+      <div className="animate-fade-in-up space-y-4 max-w-lg mx-auto md:max-w-2xl">
+        <BackButton />
+
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-lg sm:text-xl font-semibold text-foreground">{assignment.quarter_label} Feedback Form</h1>
+          <span className="text-[10px] sm:text-xs font-semibold px-2 py-1 rounded-full bg-accent/15 text-accent whitespace-nowrap">
+            {isNew ? 'New Expat' : 'Existing Expat'}
+          </span>
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between text-xs text-muted-foreground mb-1.5">
+            <span>{answeredCount} of {totalQuestions} answered</span>
+            <span>{Math.round(progress)}%</span>
+          </div>
+          <div className="w-full bg-muted rounded-full h-2">
+            <div
+              className="h-2 rounded-full bg-accent transition-all duration-300"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+        </div>
+
+        {sectionKeys.map(sectionKey => {
+          if (sectionKey === 'service_initiation' && !isNew) return null;
+          const sectionQuestions = applicableQuestions.filter(q => q.section === sectionKey);
+          if (sectionQuestions.length === 0) return null;
+          return (
+            <div key={sectionKey}>
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground mb-3 pb-2 border-b border-border">
+                {sectionLabels[sectionKey]}
+              </h2>
+              <div className="space-y-4">
+                {sectionQuestions.map(q => {
+                  const unanswered = attempted && !answers[q.id];
+                  return (
+                    <div
+                      key={q.id}
+                      className={cn(
+                        'bg-card rounded-xl border p-4 shadow-sm transition-colors',
+                        unanswered ? 'border-red-400/60' : 'border-border'
+                      )}
+                    >
+                      <div className="flex items-start gap-2 mb-3">
+                        <span className="text-xs text-muted-foreground font-mono mt-0.5 shrink-0">
+                          Q{q.question_number}
+                        </span>
+                        <p className="text-sm text-foreground leading-snug">{q.text}</p>
+                      </div>
+                      <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+                        {scoreOptions.map(opt => (
+                          <button
+                            key={opt.value}
+                            onClick={() => setAnswers(prev => ({ ...prev, [q.id]: opt.value as 1 | 2 | 3 | 4 }))}
+                            className={cn(
+                              'px-3 py-2.5 sm:py-2 rounded-full text-xs font-medium transition-all active:scale-[0.96] border text-center',
+                              answers[q.id] === opt.value
+                                ? 'bg-accent text-accent-foreground border-accent shadow-sm'
+                                : 'bg-card text-foreground border-border hover:border-accent/40 hover:bg-accent/5'
+                            )}
+                          >
+                            <span className="sm:hidden">{opt.value} — {opt.label.split(' ')[0]}</span>
+                            <span className="hidden sm:inline">{opt.value} — {opt.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                      {unanswered && (
+                        <p className="text-xs text-red-500 mt-2">Please select a rating</p>
+                      )}
                     </div>
                   );
                 })}
@@ -243,64 +430,93 @@ export default function CustomerPreviousFeedbackPage() {
           );
         })}
 
-        {comment && (
-          <div>
-            <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground mb-2">
-              Your Comment
-            </h3>
-            <p className="text-sm text-muted-foreground bg-muted/50 rounded-lg p-3 leading-relaxed">
-              {comment}
-            </p>
-          </div>
-        )}
+        <div>
+          <label className="text-sm font-medium text-foreground block mb-2">
+            Any additional feedback you would like to share
+          </label>
+          <Textarea
+            value={comment}
+            onChange={e => setComment(e.target.value)}
+            placeholder="Optional — share any thoughts, suggestions, or concerns..."
+            className="min-h-[100px] resize-y"
+          />
+        </div>
+
+        <div className="pb-8">
+          <Button
+            onClick={handleSubmit}
+            disabled={submitting}
+            className={cn(
+              'w-full py-3 text-sm font-semibold transition-all',
+              allAnswered
+                ? 'bg-accent hover:bg-accent/90 text-accent-foreground'
+                : 'bg-muted text-muted-foreground'
+            )}
+            size="lg"
+          >
+            {submitting ? (
+              <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Submitting…</>
+            ) : allAnswered
+              ? 'Submit Feedback'
+              : `Answer all questions to submit (${totalQuestions - answeredCount} remaining)`
+            }
+          </Button>
+        </div>
       </div>
     );
   }
 
-  // ─── List view ───────────────────────────────────────────────────────────────
+  // ─── List view — every quarter's form, current on top ───────────────────────
 
   return (
     <div className="animate-fade-in-up space-y-5 max-w-lg mx-auto md:max-w-none">
       <h1 className="text-xl font-semibold text-foreground">Previous Feedback</h1>
 
-      {submitted.length === 0 ? (
+      {assignments.length === 0 ? (
         <div className="bg-card rounded-xl border border-border p-8 text-center shadow-sm">
-          <p className="text-muted-foreground">No previous submissions found.</p>
+          <p className="text-muted-foreground">No feedback forms found.</p>
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-          {submitted.map(a => (
-            <button
-              key={a.id}
-              onClick={() => setViewingId(a.id)}
-              className="bg-card rounded-xl border border-border p-5 shadow-sm hover:shadow-md hover:border-accent/40 transition-all text-left active:scale-[0.98] flex flex-col justify-between aspect-square"
-            >
-              {/* Top — quarter label + expat badge */}
-              <div className="space-y-2">
-                <p className="text-base font-semibold text-foreground leading-tight">
-                  {a.quarter_label}
-                </p>
-                <span className={cn(
-                  'inline-block text-[10px] font-medium px-2 py-0.5 rounded-full capitalize',
-                  a.is_new
-                    ? 'bg-accent/15 text-accent'
-                    : 'bg-muted text-muted-foreground'
-                )}>
-                  {a.is_new ? 'New' : 'Existing'} Expat
-                </span>
-              </div>
+          {assignments.map(a => {
+            const isSubmitted = a.status === 'submitted';
+            return (
+              <button
+                key={a.id}
+                onClick={() => setViewingId(a.id)}
+                className="bg-card rounded-xl border border-border p-5 shadow-sm hover:shadow-md hover:border-accent/40 transition-all text-left active:scale-[0.98] flex flex-col justify-between aspect-square"
+              >
+                {/* Top — quarter label + status badge */}
+                <div className="space-y-2">
+                  <p className="text-base font-semibold text-foreground leading-tight">
+                    {a.quarter_label}
+                  </p>
+                  <span className={cn(
+                    'inline-block text-[10px] font-medium px-2 py-0.5 rounded-full capitalize',
+                    isSubmitted ? 'bg-emerald-500/10 text-emerald-600' : 'bg-accent/15 text-accent'
+                  )}>
+                    {isSubmitted ? 'Submitted' : 'Pending'}
+                  </span>
+                </div>
 
-              {/* Bottom — submitted date */}
-              <div className="mt-auto pt-4 border-t border-border">
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Submitted</p>
-                <p className="text-xs font-medium text-foreground mt-0.5">
-                  {new Date(a.submitted_at!).toLocaleDateString('en-US', {
-                    month: 'short', day: 'numeric', year: 'numeric',
-                  })}
-                </p>
-              </div>
-            </button>
-          ))}
+                {/* Bottom — submitted date or call to action */}
+                <div className="mt-auto pt-4 border-t border-border">
+                  {isSubmitted ? (
+                    <>
+                      <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Submitted</p>
+                      <p className="text-xs font-medium text-foreground mt-0.5">
+                        {new Date(a.submitted_at!).toLocaleDateString('en-US', {
+                          month: 'short', day: 'numeric', year: 'numeric',
+                        })}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-xs font-medium text-accent">Tap to fill in →</p>
+                  )}
+                </div>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
