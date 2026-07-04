@@ -5,10 +5,10 @@ import { ArrowRight, Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/supabase/client';
+import { getCurrentQuarter } from '@/lib/quarter';
 import type {
   Customer,
   FeedbackAssignment,
-  CustomerQuarterProfile,
   FeedbackResponse,
   Quarter,
   Question,
@@ -39,7 +39,6 @@ export default function CustomerDashboardPage() {
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [activeQuarter, setActiveQuarter] = useState<Quarter | null>(null);
   const [currentAssignment, setCurrentAssignment] = useState<FeedbackAssignment | null | undefined>(undefined);
-  const [currentProfile, setCurrentProfile] = useState<CustomerQuarterProfile | null>(null);
   const [lastQuarterLabel, setLastQuarterLabel] = useState('');
   const [sectionStats, setSectionStats] = useState<SectionStat[]>([]);
   const [loading, setLoading] = useState(true);
@@ -62,15 +61,9 @@ export default function CustomerDashboardPage() {
       if (!customer_) { setLoading(false); return; }
       setCustomer(customer_);
 
-      // 2. Active quarter
-      const { data: quarterRaw } = await supabase
-        .from('quarters')
-        .select('*')
-        .eq('is_active', true)
-        .single();
-
-      const quarter = quarterRaw as Quarter | null;
-      setActiveQuarter(quarter ?? null);
+      // 2. Current quarter — computed from today's date, not the is_active flag
+      const quarter = await getCurrentQuarter(supabase);
+      setActiveQuarter(quarter);
 
       if (quarter) {
         // 3. Current assignment
@@ -82,16 +75,6 @@ export default function CustomerDashboardPage() {
           .single();
 
         setCurrentAssignment((assignmentRaw as FeedbackAssignment | null) ?? null);
-
-        // 4. Expat profile for current quarter
-        const { data: profileRaw } = await supabase
-          .from('customer_quarter_profiles')
-          .select('*')
-          .eq('customer_id', customer_.id)
-          .eq('quarter_id', quarter.id)
-          .single();
-
-        setCurrentProfile((profileRaw as CustomerQuarterProfile | null) ?? null);
       } else {
         setCurrentAssignment(null);
       }
@@ -119,16 +102,8 @@ export default function CustomerDashboardPage() {
         const lastQtr = lastQtrRaw as Pick<Quarter, 'label'> | null;
         setLastQuarterLabel(lastQtr?.label ?? lastAssignment.quarter_id);
 
-        // Expat type
-        const { data: lastProfileRaw } = await supabase
-          .from('customer_quarter_profiles')
-          .select('expat_type')
-          .eq('customer_id', customer_.id)
-          .eq('quarter_id', lastAssignment.quarter_id)
-          .single();
-
-        const lastProfile = lastProfileRaw as Pick<CustomerQuarterProfile, 'expat_type'> | null;
-        const isNew = lastProfile?.expat_type === 'new';
+        // Expat type — lives on the customer record, not per-quarter
+        const isNew = customer_.expat_type === 'new';
 
         // Responses
         const { data: responsesRaw } = await supabase
@@ -209,7 +184,7 @@ export default function CustomerDashboardPage() {
             Your {quarterLabel} feedback is pending
           </p>
           <p className="text-xs text-muted-foreground mt-1">
-            {currentProfile?.expat_type === 'new' ? 'New expat' : 'Existing expat'} · Please complete your feedback form
+            {customer.expat_type === 'new' ? 'New expat' : 'Existing expat'} · Please complete your feedback form
           </p>
           <Button
             onClick={() => navigate('/customer/feedback')}

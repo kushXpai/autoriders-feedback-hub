@@ -1,6 +1,6 @@
 // src/pages/customer/CustomerFeedbackFormPage.tsx
 import { useState, useEffect, useMemo } from 'react';
-import { CheckCircle2, Loader2 } from 'lucide-react';
+import { CheckCircle2, Loader2, ChevronLeft, Clock, CheckCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { supabase } from '@/supabase/client';
@@ -86,26 +86,42 @@ function CustomerInfoCard({
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+interface AssignmentListItem {
+  assignment: FeedbackAssignment;
+  quarterLabel: string;
+}
+
 interface PageData {
   assignment: FeedbackAssignment;
-  isNew: boolean;         // expat_type === 'new' from customers table
+  isNew: boolean;
   quarterLabel: string;
   questions: Question[];
   existingResponses: FeedbackResponse[];
   existingComment: string | null;
-  // Customer info card fields
   customerName: string | null;
   carRegistrationNumber: string | null;
   startDate: string | null;
   endDate: string | null;
 }
 
+interface CustomerCore {
+  id: number;
+  expat_type: string;
+  name: string | null;
+  car_registration_number: string | null;
+  start_date: string | null;
+  end_date: string | null;
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function CustomerFeedbackFormPage() {
-  const [loading, setLoading]     = useState(true);
-  const [pageData, setPageData]   = useState<PageData | null>(null);
-  const [noForm, setNoForm]       = useState(false);
+  const [loading, setLoading]         = useState(true);
+  const [customer, setCustomer]       = useState<CustomerCore | null>(null);
+  const [assignments, setAssignments] = useState<AssignmentListItem[]>([]);
+  const [selectedId, setSelectedId]   = useState<number | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [pageData, setPageData]       = useState<PageData | null>(null);
 
   // form state
   const [answers, setAnswers]     = useState<Record<number, 1 | 2 | 3 | 4>>({});
@@ -115,100 +131,107 @@ export default function CustomerFeedbackFormPage() {
   const [submitted, setSubmitted] = useState(false);
   const [submittedAt, setSubmittedAt] = useState<Date | null>(null);
 
-  // ─── Fetch everything on mount ──────────────────────────────────────────────
+  // ─── Fetch customer + ALL assignments (every quarter) on mount ─────────────
   useEffect(() => {
     (async () => {
       setLoading(true);
 
-      // 1. Get logged-in user
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { setNoForm(true); setLoading(false); return; }
+      if (!user) { setLoading(false); return; }
 
-      // 2. Get customer record linked to this user
       const { data: customerRow } = await (supabase as any)
         .from('customers')
         .select('id, expat_type, name, car_registration_number, start_date, end_date')
         .eq('user_id', user.id)
         .single();
 
-      if (!customerRow) { setNoForm(true); setLoading(false); return; }
+      if (!customerRow) { setLoading(false); return; }
+      setCustomer(customerRow as CustomerCore);
 
-      // 3. Get the active quarter
-      const { data: activeQuarter } = await (supabase as any)
-        .from('quarters')
-        .select('id, label')
-        .eq('is_active', true)
-        .single();
-
-      if (!activeQuarter) { setNoForm(true); setLoading(false); return; }
-
-      // 4. Find feedback assignment for this customer + active quarter
-      const { data: assignment } = await (supabase as any)
+      // All feedback assignments for this customer, across every quarter —
+      // not just whichever quarter is currently flagged active.
+      const { data: assignmentRows } = await (supabase as any)
         .from('feedback_assignments')
-        .select('*')
+        .select('*, quarters(label, year, quarter_number)')
         .eq('customer_id', customerRow.id)
-        .eq('quarter_id', activeQuarter.id)
-        .single();
+        .order('created_at', { ascending: false });
 
-      if (!assignment) { setNoForm(true); setLoading(false); return; }
+      const list: AssignmentListItem[] = (assignmentRows ?? []).map((row: any) => ({
+        assignment: row as FeedbackAssignment,
+        quarterLabel: row.quarters?.label ?? row.quarter_id,
+      }));
 
-      // 5. Determine if new expat — drives which questions to show
-      const isNew = (customerRow.expat_type as string) === 'new';
-
-      // 6. Fetch active questions from DB
-      const { data: allQuestions } = await (supabase as any)
-        .from('questions')
-        .select('*')
-        .eq('is_active', true)
-        .order('question_number', { ascending: true });
-
-      const questions = (allQuestions ?? []) as Question[];
-
-      // 7. If already submitted, fetch existing responses + comment
-      let existingResponses: FeedbackResponse[] = [];
-      let existingComment: string | null = null;
-
-      if ((assignment.status as string) === 'submitted') {
-        const { data: responses } = await (supabase as any)
-          .from('feedback_responses')
-          .select('*')
-          .eq('assignment_id', assignment.id);
-
-        existingResponses = (responses ?? []) as FeedbackResponse[];
-
-        const { data: commentRow } = await (supabase as any)
-          .from('feedback_comments')
-          .select('comment')
-          .eq('assignment_id', assignment.id)
-          .single();
-
-        existingComment = (commentRow as any)?.comment ?? null;
-      }
-
-      setPageData({
-        assignment: assignment as FeedbackAssignment,
-        isNew,
-        quarterLabel: activeQuarter.label as string,
-        questions,
-        existingResponses,
-        existingComment,
-        customerName: (customerRow as any).name ?? null,
-        carRegistrationNumber: (customerRow as any).car_registration_number ?? null,
-        startDate: (customerRow as any).start_date ?? null,
-        endDate: (customerRow as any).end_date ?? null,
-      });
-
+      setAssignments(list);
       setLoading(false);
     })();
   }, []);
+
+  // ─── Load full detail for a selected assignment ────────────────────────────
+  const openAssignment = async (item: AssignmentListItem) => {
+    if (!customer) return;
+    setDetailLoading(true);
+    setAnswers({});
+    setComment('');
+    setAttempted(false);
+    setSubmitted(false);
+    setSubmittedAt(null);
+
+    const { assignment, quarterLabel } = item;
+    const isNew = customer.expat_type === 'new';
+
+    const { data: allQuestions } = await (supabase as any)
+      .from('questions')
+      .select('*')
+      .eq('is_active', true)
+      .order('question_number', { ascending: true });
+
+    const questions = (allQuestions ?? []) as Question[];
+
+    let existingResponses: FeedbackResponse[] = [];
+    let existingComment: string | null = null;
+
+    if ((assignment.status as string) === 'submitted') {
+      const { data: responses } = await (supabase as any)
+        .from('feedback_responses')
+        .select('*')
+        .eq('assignment_id', assignment.id);
+      existingResponses = (responses ?? []) as FeedbackResponse[];
+
+      const { data: commentRow } = await (supabase as any)
+        .from('feedback_comments')
+        .select('comment')
+        .eq('assignment_id', assignment.id)
+        .single();
+      existingComment = (commentRow as any)?.comment ?? null;
+    }
+
+    setPageData({
+      assignment,
+      isNew,
+      quarterLabel,
+      questions,
+      existingResponses,
+      existingComment,
+      customerName: customer.name,
+      carRegistrationNumber: customer.car_registration_number,
+      startDate: customer.start_date,
+      endDate: customer.end_date,
+    });
+
+    setSelectedId(assignment.id);
+    setDetailLoading(false);
+  };
+
+  const backToList = () => {
+    setSelectedId(null);
+    setPageData(null);
+  };
 
   // ─── Derived ────────────────────────────────────────────────────────────────
 
   const applicableQuestions = useMemo(() => {
     if (!pageData) return [];
-    return pageData.questions.filter(q =>
-      pageData.isNew || !q.is_new_expat_only
-    );
+    return pageData.questions.filter(q => pageData.isNew || !q.is_new_expat_only);
   }, [pageData]);
 
   // ─── Submit handler ─────────────────────────────────────────────────────────
@@ -228,7 +251,6 @@ export default function CustomerFeedbackFormPage() {
 
     const assignmentId = pageData.assignment.id;
 
-    // Insert all responses
     const responseRows = applicableQuestions.map(q => ({
       assignment_id: assignmentId,
       question_id:   q.id,
@@ -245,7 +267,6 @@ export default function CustomerFeedbackFormPage() {
       return;
     }
 
-    // Insert comment if provided
     if (comment.trim()) {
       await (supabase as any).from('feedback_comments').insert({
         assignment_id: assignmentId,
@@ -253,11 +274,17 @@ export default function CustomerFeedbackFormPage() {
       });
     }
 
-    // Update assignment status to submitted
     const now = new Date().toISOString();
     await (supabase.from('feedback_assignments') as any)
       .update({ status: 'submitted', submitted_at: now })
       .eq('id', assignmentId);
+
+    // Reflect the change in the list behind this detail view
+    setAssignments(prev => prev.map(item =>
+      item.assignment.id === assignmentId
+        ? { ...item, assignment: { ...item.assignment, status: 'submitted' as any, submitted_at: now } }
+        : item
+    ));
 
     setSubmittedAt(new Date());
     setSubmitting(false);
@@ -269,20 +296,77 @@ export default function CustomerFeedbackFormPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24 text-muted-foreground">
-        <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading your feedback form…
+        <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading your feedback forms…
       </div>
     );
   }
 
-  // ─── No form assigned ───────────────────────────────────────────────────────
-
-  if (noForm || !pageData) {
+  if (!customer) {
     return (
       <div className="animate-fade-in-up max-w-lg mx-auto md:max-w-2xl">
         <div className="bg-card rounded-xl border border-border p-8 text-center shadow-sm">
-          <p className="text-muted-foreground">No feedback form has been sent to you for the current quarter.</p>
-          <p className="text-sm text-muted-foreground mt-1">Please check back later.</p>
+          <p className="text-muted-foreground">No customer record found for your account.</p>
         </div>
+      </div>
+    );
+  }
+
+  // ─── LIST VIEW — every quarter's form ───────────────────────────────────────
+
+  if (selectedId === null) {
+    return (
+      <div className="animate-fade-in-up space-y-4 max-w-lg mx-auto md:max-w-2xl">
+        <h1 className="text-lg sm:text-xl font-semibold text-foreground">Your Feedback Forms</h1>
+
+        {assignments.length === 0 ? (
+          <div className="bg-card rounded-xl border border-border p-8 text-center shadow-sm">
+            <p className="text-muted-foreground">No feedback forms have been sent to you yet.</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {assignments.map(item => {
+              const isSubmitted = item.assignment.status === 'submitted';
+              return (
+                <button
+                  key={item.assignment.id}
+                  onClick={() => openAssignment(item)}
+                  disabled={detailLoading}
+                  className="w-full text-left bg-card rounded-xl border border-border p-4 shadow-sm hover:border-accent/40 transition-colors flex items-center justify-between gap-3 disabled:opacity-60"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-foreground">{item.quarterLabel}</p>
+                    {isSubmitted && item.assignment.submitted_at ? (
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Submitted {new Date(item.assignment.submitted_at).toLocaleDateString('en-US', {
+                          month: 'long', day: 'numeric', year: 'numeric',
+                        })}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground mt-0.5">Not yet completed</p>
+                    )}
+                  </div>
+                  <span className={cn(
+                    'flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-full whitespace-nowrap',
+                    isSubmitted ? 'bg-emerald-500/10 text-emerald-600' : 'bg-accent/15 text-accent'
+                  )}>
+                    {isSubmitted ? <CheckCircle className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                    {isSubmitted ? 'Submitted' : 'Pending'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ─── DETAIL VIEW ─────────────────────────────────────────────────────────────
+
+  if (detailLoading || !pageData) {
+    return (
+      <div className="flex items-center justify-center py-24 text-muted-foreground">
+        <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading form…
       </div>
     );
   }
@@ -290,11 +374,20 @@ export default function CustomerFeedbackFormPage() {
   const { assignment, isNew, quarterLabel, existingResponses, existingComment,
     customerName, carRegistrationNumber, startDate, endDate } = pageData;
 
-  // ─── Just submitted — thank you screen ─────────────────────────────────────
+  const BackButton = () => (
+    <button
+      onClick={backToList}
+      className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+    >
+      <ChevronLeft className="w-3.5 h-3.5" /> All feedback forms
+    </button>
+  );
 
+  // Just submitted — thank you screen
   if (submitted && submittedAt) {
     return (
-      <div className="animate-fade-in-up max-w-lg mx-auto md:max-w-2xl">
+      <div className="animate-fade-in-up max-w-lg mx-auto md:max-w-2xl space-y-3">
+        <BackButton />
         <div className="bg-card rounded-xl border border-border p-8 text-center shadow-sm">
           <div className="w-16 h-16 rounded-full bg-emerald-500/15 flex items-center justify-center mx-auto mb-4">
             <CheckCircle2 className="w-8 h-8 text-emerald-500" />
@@ -311,11 +404,11 @@ export default function CustomerFeedbackFormPage() {
     );
   }
 
-  // ─── Already submitted (from DB) — read-only view ──────────────────────────
-
+  // Already submitted (from DB) — read-only view
   if (assignment.status === 'submitted') {
     return (
       <div className="animate-fade-in-up space-y-5 max-w-lg mx-auto md:max-w-2xl">
+        <BackButton />
         <CustomerInfoCard name={customerName} carReg={carRegistrationNumber} startDate={startDate} endDate={endDate} />
         <div className="bg-emerald-500/10 rounded-xl border border-emerald-500/20 p-4">
           <p className="text-sm font-medium text-foreground">
@@ -381,8 +474,7 @@ export default function CustomerFeedbackFormPage() {
     );
   }
 
-  // ─── Pending — fill the form ────────────────────────────────────────────────
-
+  // Pending — fill the form
   const answeredCount  = Object.keys(answers).length;
   const totalQuestions = applicableQuestions.length;
   const progress       = totalQuestions > 0 ? (answeredCount / totalQuestions) * 100 : 0;
@@ -390,11 +482,10 @@ export default function CustomerFeedbackFormPage() {
 
   return (
     <div className="animate-fade-in-up space-y-4 max-w-lg mx-auto md:max-w-2xl">
+      <BackButton />
 
-      {/* Customer info */}
       <CustomerInfoCard name={customerName} carReg={carRegistrationNumber} startDate={startDate} endDate={endDate} />
 
-      {/* Header */}
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-lg sm:text-xl font-semibold text-foreground">{quarterLabel} Feedback Form</h1>
         <span className="text-[10px] sm:text-xs font-semibold px-2 py-1 rounded-full bg-accent/15 text-accent whitespace-nowrap">
@@ -402,7 +493,6 @@ export default function CustomerFeedbackFormPage() {
         </span>
       </div>
 
-      {/* Progress bar */}
       <div>
         <div className="flex items-center justify-between text-xs text-muted-foreground mb-1.5">
           <span>{answeredCount} of {totalQuestions} answered</span>
@@ -416,7 +506,6 @@ export default function CustomerFeedbackFormPage() {
         </div>
       </div>
 
-      {/* Questions by section */}
       {sectionKeys.map(sectionKey => {
         if (sectionKey === 'service_initiation' && !isNew) return null;
         const sectionQuestions = applicableQuestions.filter(q => q.section === sectionKey);
@@ -471,7 +560,6 @@ export default function CustomerFeedbackFormPage() {
         );
       })}
 
-      {/* Comment */}
       <div>
         <label className="text-sm font-medium text-foreground block mb-2">
           Any additional feedback you would like to share
@@ -484,7 +572,6 @@ export default function CustomerFeedbackFormPage() {
         />
       </div>
 
-      {/* Submit */}
       <div className="pb-8">
         <Button
           onClick={handleSubmit}
