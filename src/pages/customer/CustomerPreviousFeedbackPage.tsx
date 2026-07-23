@@ -262,7 +262,7 @@ export default function CustomerPreviousFeedbackPage() {
     // Just submitted right now — thank you screen
     if (submitted && submittedAt) {
       return (
-        <div className="animate-fade-in-up space-y-3 max-w-lg mx-auto md:max-w-2xl">
+        <div className="animate-fade-in-up space-y-3 max-w-none md:max-w-2xl">
           <BackButton />
           <div className="bg-card rounded-xl border border-border p-8 text-center shadow-sm">
             <div className="w-16 h-16 rounded-full bg-emerald-500/15 flex items-center justify-center mx-auto mb-4">
@@ -283,7 +283,7 @@ export default function CustomerPreviousFeedbackPage() {
     // Already submitted — read-only view
     if (assignment.status === 'submitted') {
       return (
-        <div className="animate-fade-in-up space-y-5 max-w-lg mx-auto md:max-w-none">
+        <div className="animate-fade-in-up space-y-5 max-w-none">
           <BackButton />
 
           <div className="flex items-center justify-between">
@@ -357,7 +357,7 @@ export default function CustomerPreviousFeedbackPage() {
     const allAnswered     = answeredCount === totalQuestions;
 
     return (
-      <div className="animate-fade-in-up space-y-4 max-w-lg mx-auto md:max-w-2xl">
+      <div className="animate-fade-in-up space-y-4 max-w-none md:max-w-2xl">
         <BackButton />
 
         <div className="flex items-center justify-between gap-2">
@@ -479,7 +479,7 @@ export default function CustomerPreviousFeedbackPage() {
   // ─── List view — every quarter's form, current on top ───────────────────────
 
   return (
-    <div className="animate-fade-in-up space-y-5 max-w-lg mx-auto md:max-w-none">
+    <div className="animate-fade-in-up space-y-5 max-w-none">
       <h1 className="text-xl font-semibold text-foreground">Previous Feedback</h1>
 
       {assignments.length === 0 ? (
@@ -487,7 +487,7 @@ export default function CustomerPreviousFeedbackPage() {
           <p className="text-muted-foreground">No feedback forms found.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           {assignments.map(a => {
             const isSubmitted = a.status === 'submitted';
             return (

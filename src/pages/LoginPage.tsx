@@ -75,7 +75,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="flex min-h-screen min-h-[100dvh] bg-background">
 
       {/* ───────── LEFT PANEL ───────── */}
       <div className="hidden lg:flex lg:w-1/2 flex-col justify-between bg-[#0f172a] p-10 relative overflow-hidden">
@@ -128,8 +128,8 @@ export default function LoginPage() {
       </div>
 
       {/* ───────── RIGHT PANEL ───────── */}
-      <div className="flex w-full lg:w-1/2 items-center justify-center p-6 md:p-12">
-        <div className="w-full max-w-md space-y-8">
+      <div className="flex w-full lg:w-1/2 items-center justify-center p-4 sm:p-6 md:p-12">
+        <div className="w-full max-w-md space-y-6 sm:space-y-8">
 
           {/* Mobile logo */}
           <div className="flex justify-center lg:hidden">

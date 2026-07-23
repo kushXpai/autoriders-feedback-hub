@@ -131,9 +131,9 @@ export default function CustomerProfilePage() {
 
       {/* Profile Card */}
       <div className="bg-card rounded-xl border border-border p-6 shadow-sm">
-        <div className="flex items-start justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-start gap-3">
           <div>
-            <h1 className="text-xl font-semibold text-foreground">{customer.name}</h1>
+            <h1 className="text-lg sm:text-xl font-semibold text-foreground">{customer.name}</h1>
             <p className="text-sm text-muted-foreground mt-1">
               {customer.email}{customer.phone ? ` · ${customer.phone}` : ''}
             </p>
@@ -153,7 +153,7 @@ export default function CustomerProfilePage() {
             </span>
           </div>
         </div>
-        <div className="grid grid-cols-3 gap-4 mt-4 pt-4 border-t border-border">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mt-4 pt-4 border-t border-border">
           <div>
             <p className="text-xs text-muted-foreground">Allocated Car</p>
             <p className="text-sm font-medium text-foreground mt-0.5">{customer.allocated_car || '—'}</p>

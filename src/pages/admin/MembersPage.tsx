@@ -407,16 +407,16 @@ export default function MembersPage() {
   }, {} as Record<string, number>);
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6">
+    <div className="max-w-6xl mx-auto space-y-5">
       {/* Page Header */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-start gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Members</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-foreground">Members</h1>
           <p className="text-sm text-muted-foreground mt-1">Manage system members and their access roles</p>
         </div>
         <button
           onClick={() => setShowAdd(true)}
-          className="flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-medium hover:bg-primary/90 transition-all shadow-sm active:scale-[0.97]"
+          className="flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-medium hover:bg-primary/90 transition-all shadow-sm active:scale-[0.97] shrink-0"
         >
           <Plus className="w-4 h-4" />
           Add Member
@@ -508,7 +508,7 @@ export default function MembersPage() {
                           </div>
                           <div>
                             <p className="font-medium text-foreground">{member.name}</p>
-                            <p className="text-xs text-muted-foreground">{member.email}</p>
+                            <p className="text-xs text-muted-foreground truncate max-w-[180px]">{member.email}</p>
                           </div>
                         </div>
                       </td>

@@ -161,11 +161,11 @@ export default function CustomerDashboardPage() {
   const quarterLabel = activeQuarter?.label ?? 'current quarter';
 
   return (
-    <div className="space-y-5 animate-fade-in-up max-w-lg mx-auto md:max-w-none">
+    <div className="space-y-5 animate-fade-in-up max-w-none">
 
       {/* Welcome */}
       <div className="bg-card rounded-xl border border-border p-5 md:p-6 shadow-sm">
-        <h1 className="text-lg md:text-xl font-semibold text-foreground">
+        <h1 className="text-base sm:text-lg md:text-xl font-semibold text-foreground">
           Welcome back, {user?.name}
         </h1>
         <p className="text-xs md:text-sm text-muted-foreground mt-1">{customer.email}</p>
@@ -182,7 +182,7 @@ export default function CustomerDashboardPage() {
           </div>
         ) : currentAssignment.status === 'pending' ? (
           // Pending — show Fill Now button (goes directly to the feedback form page)
-          <div className="rounded-xl p-4 bg-accent/10 border border-accent/20 flex items-center justify-between gap-3">
+          <div className="rounded-xl p-3 sm:p-4 bg-accent/10 border border-accent/20 flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-foreground">
                 {quarterLabel} feedback is pending

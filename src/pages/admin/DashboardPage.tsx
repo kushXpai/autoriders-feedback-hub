@@ -274,13 +274,13 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-foreground">Dashboard</h1>
+          <h1 className="text-lg sm:text-xl font-semibold text-foreground">Dashboard</h1>
           <p className="text-sm text-muted-foreground mt-0.5">{quarterLabel} performance overview</p>
         </div>
         <Select value={selectedQuarter} onValueChange={setSelectedQuarter}>
-          <SelectTrigger className="w-[130px] h-8 text-xs">
+          <SelectTrigger className="w-full sm:w-[130px] h-8 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -385,7 +385,7 @@ export default function DashboardPage() {
               ))}
             </div>
           </div>
-          <div className="h-[280px]">
+          <div className="h-[220px] sm:h-[280px]">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={trendData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
@@ -419,7 +419,7 @@ export default function DashboardPage() {
               </LineChart>
             </ResponsiveContainer>
           </div>
-          <p className="text-[11px] text-muted-foreground mt-2">Dashed line indicates 85% incentive threshold</p>
+          <p className="text-[11px] text-muted-foreground mt-2 hidden sm:block">Dashed line indicates 85% incentive threshold</p>
         </div>
 
         <div className="bg-card rounded-xl border border-border p-6 animate-fade-in-up"

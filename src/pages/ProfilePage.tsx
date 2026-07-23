@@ -102,7 +102,7 @@ export default function ProfilePage() {
 
       {/* ── User Info Card ─────────────────────────────────────────────────── */}
       <div className="bg-card rounded-xl border border-border p-6 animate-fade-in-up" style={{ animationFillMode: 'both' }}>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 flex-wrap">
           <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center">
             <User className="w-6 h-6 text-primary" />
           </div>

@@ -26,7 +26,7 @@ export default function CustomerSidebar({ open, onClose, collapsed, setCollapsed
         // Use dvh (dynamic viewport height) on mobile so browser chrome is accounted for.
         // Falls back to 100vh on browsers that don't support dvh.
         'h-[100dvh] bg-sidebar text-sidebar-foreground flex flex-col transition-all duration-300 ease-out relative shrink-0',
-        collapsed ? 'w-[68px]' : 'w-[220px]'
+        collapsed ? 'w-[68px]' : 'w-[280px] max-w-[85vw]'
       )}
     >
       {/* Header */}
@@ -113,7 +113,7 @@ export default function CustomerSidebar({ open, onClose, collapsed, setCollapsed
       {open && (
         <>
           <div className="fixed inset-0 bg-black/50 z-40 md:hidden" onClick={onClose} />
-          <div className="fixed left-0 top-0 z-50 md:hidden animate-fade-in">
+          <div className="fixed left-0 top-0 h-full overflow-hidden z-50 md:hidden animate-fade-in">
             {sidebarContent}
           </div>
         </>

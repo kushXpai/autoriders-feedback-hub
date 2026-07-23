@@ -62,7 +62,7 @@ function CustomerInfoCard({
 }) {
   return (
     <div className="bg-card rounded-xl border border-border shadow-sm p-4">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="space-y-0.5">
           <p className="text-[10px] uppercase tracking-wide font-semibold text-muted-foreground">Name</p>
           <p className="text-sm font-medium text-foreground truncate">{name ?? '—'}</p>
@@ -311,7 +311,7 @@ export default function CustomerFeedbackFormPage() {
 
   if (!customer) {
     return (
-      <div className="animate-fade-in-up max-w-lg mx-auto md:max-w-2xl">
+      <div className="animate-fade-in-up max-w-none md:max-w-2xl">
         <div className="bg-card rounded-xl border border-border p-8 text-center shadow-sm">
           <p className="text-muted-foreground">No customer record found for your account.</p>
         </div>
@@ -323,7 +323,7 @@ export default function CustomerFeedbackFormPage() {
 
   if (selectedId === null) {
     return (
-      <div className="animate-fade-in-up space-y-4 max-w-lg mx-auto md:max-w-2xl">
+      <div className="animate-fade-in-up space-y-4 max-w-none md:max-w-2xl">
         <h1 className="text-lg sm:text-xl font-semibold text-foreground">Your Feedback Forms</h1>
 
         {assignments.length === 0 ? (
@@ -394,7 +394,7 @@ export default function CustomerFeedbackFormPage() {
   // Just submitted — thank you screen
   if (submitted && submittedAt) {
     return (
-      <div className="animate-fade-in-up max-w-lg mx-auto md:max-w-2xl space-y-3">
+      <div className="animate-fade-in-up max-w-none md:max-w-2xl space-y-3">
         <BackButton />
         <div className="bg-card rounded-xl border border-border p-8 text-center shadow-sm">
           <div className="w-16 h-16 rounded-full bg-emerald-500/15 flex items-center justify-center mx-auto mb-4">
@@ -415,7 +415,7 @@ export default function CustomerFeedbackFormPage() {
   // Already submitted (from DB) — read-only view
   if (assignment.status === 'submitted') {
     return (
-      <div className="animate-fade-in-up space-y-5 max-w-lg mx-auto md:max-w-2xl">
+      <div className="animate-fade-in-up space-y-5 max-w-none md:max-w-2xl">
         <BackButton />
         <CustomerInfoCard name={customerName} carReg={carRegistrationNumber} startDate={startDate} endDate={endDate} />
         <div className="bg-emerald-500/10 rounded-xl border border-emerald-500/20 p-4">
@@ -489,7 +489,7 @@ export default function CustomerFeedbackFormPage() {
   const allAnswered    = answeredCount === totalQuestions;
 
   return (
-    <div className="animate-fade-in-up space-y-4 max-w-lg mx-auto md:max-w-2xl">
+    <div className="animate-fade-in-up space-y-4 max-w-none md:max-w-2xl">
       <BackButton />
 
       <CustomerInfoCard name={customerName} carReg={carRegistrationNumber} startDate={startDate} endDate={endDate} />

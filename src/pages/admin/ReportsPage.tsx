@@ -254,8 +254,8 @@ export default function ReportsPage() {
   return (
     <div className="space-y-8 animate-fade-in-up">
 
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-foreground">Reports</h1>
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+        <h1 className="text-xl sm:text-2xl font-semibold text-foreground">Reports</h1>
         <Button variant="ghost" size="sm" onClick={fetchAll} disabled={loading} className="text-muted-foreground">
           <RefreshCw className="w-4 h-4 mr-1.5" />
           Refresh
@@ -298,7 +298,7 @@ export default function ReportsPage() {
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   Feedback has been submitted for this quarter. Click below to compute and save the report.
                 </p>
-                <Button size="sm" onClick={() => handleGenerate(q.id)} disabled={generating === q.id} className="w-full">
+                <Button size="sm" onClick={() => handleGenerate(q.id)} disabled={generating === q.id} className="w-full sm:w-auto">
                   {generating === q.id
                     ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Generating…</>
                     : <><FileBarChart2 className="w-4 h-4 mr-2" />Generate Report</>

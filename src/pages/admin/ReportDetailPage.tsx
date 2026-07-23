@@ -451,12 +451,12 @@ export default function ReportDetailPage() {
     <div className="space-y-6 animate-fade-in-up">
 
       {/* Sticky header */}
-      <div className="sticky top-0 z-20 bg-background/95 backdrop-blur-sm -mx-6 px-6 py-3 border-b border-border -mt-2">
+      <div className="sticky top-0 z-20 bg-background/95 backdrop-blur-sm -mx-3 px-3 sm:-mx-4 sm:px-4 md:-mx-6 md:px-6 py-3 border-b border-border -mt-2">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="sm" onClick={() => navigate('/admin/reports')} className="text-muted-foreground">
             <ArrowLeft className="w-4 h-4 mr-1" /> Back
           </Button>
-          <h1 className="text-xl font-semibold text-foreground">{quarter.label} — Report</h1>
+          <h1 className="text-lg sm:text-xl font-bold text-foreground">{quarter.label} — Report</h1>
           <span className={cn(
             'text-[10px] font-semibold px-2 py-0.5 rounded-full uppercase tracking-wide',
             getOutcomeBadgeClasses(report.outcome)
@@ -470,14 +470,14 @@ export default function ReportDetailPage() {
             className="ml-auto shrink-0"
             onClick={() => setSendModalOpen(true)}
           >
-            <Send className="w-3.5 h-3.5 mr-1.5" />
-            Send Report
+            <Send className="w-3.5 h-3.5 sm:mr-1.5" />
+            <span className="hidden sm:inline">Send Report</span>
           </Button>
         </div>
       </div>
 
       {/* ── OVERVIEW CARDS ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
         <div className="bg-card rounded-xl border border-border p-4 shadow-sm">
           <p className="text-xs text-muted-foreground">Respondents</p>
           <p className="text-2xl font-bold text-foreground mt-1">
@@ -604,7 +604,7 @@ export default function ReportDetailPage() {
             </button>
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <div className="border-t border-border">
+            <div className="border-t border-border overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>

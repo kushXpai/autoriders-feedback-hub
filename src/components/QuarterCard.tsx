@@ -20,17 +20,17 @@ export default function QuarterCard({ label, badge, rows, progress, onClick }: Q
   return (
     <button
       onClick={onClick}
-      className="bg-card rounded-2xl border border-border p-6 text-left transition-all hover:shadow-lg hover:border-accent/40 active:scale-[0.98] group w-full"
+      className="bg-card rounded-2xl border border-border p-4 sm:p-6 text-left transition-all hover:shadow-lg hover:border-accent/40 active:scale-[0.98] group w-full"
     >
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-bold text-foreground">{label}</h3>
+        <h3 className="text-base sm:text-lg font-bold text-foreground">{label}</h3>
         {badge}
       </div>
       <div className="space-y-2.5">
         {rows.map((row, i) => (
           <div key={i} className="flex justify-between items-center">
-            <span className="text-sm text-muted-foreground">{row.label}</span>
-            <span className="text-sm font-semibold text-foreground tabular-nums">{row.value}</span>
+            <span className="text-xs sm:text-sm text-muted-foreground">{row.label}</span>
+            <span className="text-xs sm:text-sm font-semibold text-foreground tabular-nums">{row.value}</span>
           </div>
         ))}
       </div>

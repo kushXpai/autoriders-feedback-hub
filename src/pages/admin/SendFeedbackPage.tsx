@@ -400,9 +400,9 @@ export default function SendFeedbackPage() {
     <div className="space-y-6 animate-fade-in-up">
 
       {/* ── Header row ── */}
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-foreground">Send Feedback</h1>
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+        <h1 className="text-xl sm:text-2xl font-semibold text-foreground">Send Feedback</h1>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
 
           {/* Activate Quarter Button */}
           <Button

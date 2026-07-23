@@ -245,7 +245,7 @@ export default function FeedbackPage() {
   if (!selectedQuarter) {
     return (
       <div className="space-y-6 animate-fade-in-up">
-        <h1 className="text-2xl font-semibold text-foreground">Feedback</h1>
+        <h1 className="text-xl sm:text-2xl font-semibold text-foreground">Feedback</h1>
         {quarterCards.length === 0 ? (
           <div className="bg-card rounded-xl border border-border p-8 text-center shadow-sm">
             <p className="text-muted-foreground">No feedback forms have been sent yet.</p>
@@ -277,7 +277,7 @@ export default function FeedbackPage() {
     <div className="space-y-6 animate-fade-in-up">
 
       {/* Header */}
-      <div className="flex items-center gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <Button
           variant="ghost"
           size="icon"
@@ -286,11 +286,11 @@ export default function FeedbackPage() {
         >
           <ChevronLeft className="w-5 h-5" />
         </Button>
-        <h1 className="text-2xl font-semibold text-foreground">{quarterLabel} — Feedback</h1>
+        <h1 className="text-xl sm:text-2xl font-semibold text-foreground">{quarterLabel} — Feedback</h1>
       </div>
 
       {/* Status filter pills */}
-      <div className="flex gap-1.5">
+      <div className="flex flex-wrap gap-1.5">
         {statusFilters.map(f => (
           <button
             key={f.value}

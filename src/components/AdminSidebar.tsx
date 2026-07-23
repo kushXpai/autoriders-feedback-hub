@@ -47,7 +47,7 @@ export default function AdminSidebar({ open, onClose, collapsed, setCollapsed }:
         // Use dvh (dynamic viewport height) on mobile so browser chrome is accounted for.
         // Falls back to 100vh on browsers that don't support dvh.
         'h-[100dvh] bg-sidebar text-sidebar-foreground flex flex-col transition-all duration-300 ease-out relative',
-        collapsed ? 'w-[68px]' : 'w-[240px]'
+        collapsed ? 'w-[68px]' : 'w-[280px] max-w-[85vw]'
       )}
     >
       {/* Header */}
@@ -142,7 +142,7 @@ export default function AdminSidebar({ open, onClose, collapsed, setCollapsed }:
             onClick={onClose}
           />
           {/* Drawer */}
-          <div className="absolute left-0 top-0 h-full z-50">
+          <div className="absolute left-0 top-0 h-full z-50 overflow-hidden">
             {sidebarContent}
           </div>
         </div>
