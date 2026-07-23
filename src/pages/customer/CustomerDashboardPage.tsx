@@ -240,7 +240,7 @@ export default function CustomerDashboardPage() {
                     )}
                   </div>
                   <Button
-                    onClick={() => navigate(isCurrent ? '/customer/feedback' : '/customer/previous-feedback')}
+                    onClick={() => navigate(isCurrent ? '/customer/feedback' : '/customer/history')}
                     className="bg-accent hover:bg-accent/90 text-accent-foreground shrink-0"
                     size="sm"
                   >

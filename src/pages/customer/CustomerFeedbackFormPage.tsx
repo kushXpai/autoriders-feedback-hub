@@ -130,6 +130,7 @@ export default function CustomerFeedbackFormPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submittedAt, setSubmittedAt] = useState<Date | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   // ─── Fetch customer + ALL assignments (every quarter) on mount ─────────────
   useEffect(() => {
@@ -175,6 +176,7 @@ export default function CustomerFeedbackFormPage() {
     setAttempted(false);
     setSubmitted(false);
     setSubmittedAt(null);
+    setSubmitError(null);
 
     const { assignment, quarterLabel } = item;
     const isNew = customer.expat_type === 'new';
@@ -248,6 +250,7 @@ export default function CustomerFeedbackFormPage() {
     }
 
     setSubmitting(true);
+    setSubmitError(null);
 
     const assignmentId = pageData.assignment.id;
 
@@ -263,6 +266,7 @@ export default function CustomerFeedbackFormPage() {
 
     if (respError) {
       console.error('Error saving responses:', respError.message);
+      setSubmitError('Failed to save your responses. Please try again.');
       setSubmitting(false);
       return;
     }
@@ -571,6 +575,12 @@ export default function CustomerFeedbackFormPage() {
           className="min-h-[100px] resize-y"
         />
       </div>
+
+      {submitError && (
+        <p className="text-sm text-red-500 bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-3">
+          {submitError}
+        </p>
+      )}
 
       <div className="pb-8">
         <Button

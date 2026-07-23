@@ -143,13 +143,22 @@ export default function SendFeedbackPage() {
   const toggleAll = () =>
     setSelectedIds(allSelected ? [] : filteredSelectableCustomers.map(c => c.id));
 
-  const openModal = () => {
+  const openModal = async () => {
     setModalStep('quarter');
     setModalQuarter('');
     setSelectedIds([]);
     setQuarterSearch('');
     setCustomerSearch('');
     setModalOpen(true);
+
+    // Silently refresh customers + assignments so any customers added
+    // after page load appear immediately in the send list.
+    const [{ data: freshCustomers }, { data: freshAssignments }] = await Promise.all([
+      supabase.from('customers').select('*').eq('is_active', true).order('name'),
+      (supabase.from('feedback_assignments') as any).select('*').order('created_at', { ascending: false }),
+    ]);
+    if (freshCustomers) setCustomers(freshCustomers as Customer[]);
+    if (freshAssignments) setAssignments(freshAssignments as FeedbackAssignment[]);
   };
 
   const handleQuarterSelect = (qId: string) => {

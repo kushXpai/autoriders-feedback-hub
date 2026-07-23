@@ -74,6 +74,7 @@ export default function CustomerPreviousFeedbackPage() {
   const [submitting, setSubmitting]   = useState(false);
   const [submitted, setSubmitted]     = useState(false);
   const [submittedAt, setSubmittedAt] = useState<Date | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   // ─── Fetch ALL assignments (pending + submitted) on mount ───────────────────
   useEffect(() => {
@@ -133,6 +134,7 @@ export default function CustomerPreviousFeedbackPage() {
       setAttempted(false);
       setSubmitted(false);
       setSubmittedAt(null);
+      setSubmitError(null);
 
       const assignment = assignments.find(a => a.id === viewingId);
       if (!assignment) { setDetailLoading(false); return; }
@@ -183,6 +185,7 @@ export default function CustomerPreviousFeedbackPage() {
     }
 
     setSubmitting(true);
+    setSubmitError(null);
     const assignmentId = detail.assignment.id;
 
     const responseRows = applicableQuestions.map(q => ({
@@ -197,6 +200,7 @@ export default function CustomerPreviousFeedbackPage() {
 
     if (respError) {
       console.error('Error saving responses:', respError.message);
+      setSubmitError('Failed to save your responses. Please try again.');
       setSubmitting(false);
       return;
     }
@@ -441,6 +445,12 @@ export default function CustomerPreviousFeedbackPage() {
             className="min-h-[100px] resize-y"
           />
         </div>
+
+        {submitError && (
+          <p className="text-sm text-red-500 bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-3">
+            {submitError}
+          </p>
+        )}
 
         <div className="pb-8">
           <Button
