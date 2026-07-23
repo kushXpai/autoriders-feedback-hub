@@ -59,7 +59,7 @@ export default function LoginPage() {
     }
 
     setResetLoading(true);
-    const result = await resetPassword(resetEmail, '');
+    const result = await resetPassword(resetEmail);
     setResetLoading(false);
 
     if (result.success) {

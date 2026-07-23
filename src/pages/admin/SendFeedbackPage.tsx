@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import QuarterCard from '@/components/QuarterCard';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/supabase/client';
+import { invalidateActiveQuarter } from '@/hooks/use-active-quarter';
 import { cn } from '@/lib/utils';
 import type { Customer, Quarter, FeedbackAssignment } from '@/types/database.types';
 
@@ -46,6 +47,7 @@ export default function SendFeedbackPage() {
 
   // ─── Customer search (inside send modal) ─────────────────────────────────
   const [customerSearch, setCustomerSearch] = useState('');
+  const [modalLoading, setModalLoading] = useState(false);
 
   // ─── Fetch all data ───────────────────────────────────────────────────────
   const fetchData = async () => {
@@ -105,6 +107,7 @@ export default function SendFeedbackPage() {
       description: `${pendingActivateQuarter?.label} is now the active quarter.`,
     });
 
+    invalidateActiveQuarter();
     setPendingActivateId(null);
     await fetchData();
     setActivating(false);
@@ -149,16 +152,19 @@ export default function SendFeedbackPage() {
     setSelectedIds([]);
     setQuarterSearch('');
     setCustomerSearch('');
-    setModalOpen(true);
+    setModalLoading(true);
 
-    // Silently refresh customers + assignments so any customers added
-    // after page load appear immediately in the send list.
+    // Fetch fresh customers + assignments BEFORE opening the modal so the
+    // customer list is always up-to-date (picks up users added since page load).
     const [{ data: freshCustomers }, { data: freshAssignments }] = await Promise.all([
       supabase.from('customers').select('*').eq('is_active', true).order('name'),
       (supabase.from('feedback_assignments') as any).select('*').order('created_at', { ascending: false }),
     ]);
     if (freshCustomers) setCustomers(freshCustomers as Customer[]);
     if (freshAssignments) setAssignments(freshAssignments as FeedbackAssignment[]);
+
+    setModalLoading(false);
+    setModalOpen(true);
   };
 
   const handleQuarterSelect = (qId: string) => {
@@ -418,8 +424,11 @@ export default function SendFeedbackPage() {
           </Button>
 
           {/* Send Feedback Button */}
-          <Button onClick={openModal} className="bg-accent hover:bg-accent/90 text-accent-foreground" size="lg">
-            <Send className="w-4 h-4 mr-2" /> Send Feedback Forms
+          <Button onClick={openModal} disabled={modalLoading} className="bg-accent hover:bg-accent/90 text-accent-foreground" size="lg">
+            {modalLoading
+              ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Loading…</>
+              : <><Send className="w-4 h-4 mr-2" />Send Feedback Forms</>
+            }
           </Button>
         </div>
       </div>

@@ -1,19 +1,19 @@
 // src/components/AdminTopBar.tsx
 import { useAuth } from '@/contexts/AuthContext';
-import { currentQuarter } from '@/data/mockData';
+import { useActiveQuarter } from '@/hooks/use-active-quarter';
 import { Bell, Menu } from 'lucide-react';
 
 interface AdminTopBarProps {
-  onMenuClick: () => void; // opens mobile sidebar drawer
+  onMenuClick: () => void;
 }
 
 export default function AdminTopBar({ onMenuClick }: AdminTopBarProps) {
   const { user } = useAuth();
+  const activeQuarter = useActiveQuarter();
 
   return (
     <header className="h-16 bg-card border-b border-border flex items-center justify-between px-4 sm:px-6">
       <div className="flex items-center gap-3">
-        {/* Hamburger — mobile only */}
         <button
           onClick={onMenuClick}
           className="md:hidden w-9 h-9 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors active:scale-95"
@@ -21,9 +21,11 @@ export default function AdminTopBar({ onMenuClick }: AdminTopBarProps) {
           <Menu className="w-[18px] h-[18px]" />
         </button>
 
-        <span className="text-sm font-semibold bg-accent/15 text-accent px-3 py-1 rounded-full">
-          {currentQuarter.label}
-        </span>
+        {activeQuarter && (
+          <span className="text-sm font-semibold bg-accent/15 text-accent px-3 py-1 rounded-full">
+            {activeQuarter.label}
+          </span>
+        )}
       </div>
 
       <div className="flex items-center gap-4">

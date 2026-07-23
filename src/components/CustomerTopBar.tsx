@@ -1,6 +1,6 @@
 import { Menu } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { currentQuarter } from '@/data/mockData';
+import { useActiveQuarter } from '@/hooks/use-active-quarter';
 
 interface Props {
   onMenuClick: () => void;
@@ -8,6 +8,7 @@ interface Props {
 
 export default function CustomerTopBar({ onMenuClick }: Props) {
   const { user } = useAuth();
+  const activeQuarter = useActiveQuarter();
 
   return (
     <header className="h-14 border-b border-border bg-card flex items-center justify-between px-4 md:px-6 shrink-0">
@@ -16,9 +17,11 @@ export default function CustomerTopBar({ onMenuClick }: Props) {
       </button>
       <div className="hidden md:block" />
       <div className="flex items-center gap-2 sm:gap-3">
-        <span className="text-[10px] sm:text-xs font-semibold px-2 py-1 rounded-full bg-accent/15 text-accent">
-          {currentQuarter.label}
-        </span>
+        {activeQuarter && (
+          <span className="text-[10px] sm:text-xs font-semibold px-2 py-1 rounded-full bg-accent/15 text-accent">
+            {activeQuarter.label}
+          </span>
+        )}
         <span className="text-xs sm:text-sm font-medium text-foreground truncate max-w-[120px] sm:max-w-none">{user?.name}</span>
       </div>
     </header>

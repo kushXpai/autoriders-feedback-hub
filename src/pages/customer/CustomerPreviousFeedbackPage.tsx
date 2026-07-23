@@ -168,7 +168,7 @@ export default function CustomerPreviousFeedbackPage() {
 
       setDetailLoading(false);
     })();
-  }, [viewingId]);
+  }, [viewingId, assignments, allQuestions, isNew]);
 
   const applicableQuestions = useMemo(() => detail?.questions ?? [], [detail]);
 
