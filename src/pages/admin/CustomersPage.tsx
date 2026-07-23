@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/supabase/client';
+import { getAccessToken } from '@/lib/get-access-token';
 import { cn } from '@/lib/utils';
 
 interface Customer {
@@ -292,79 +293,58 @@ export default function CustomersPage() {
         expat_type: formData.expat_type,
       };
 
-      console.log('STEP A: Payload prepared:', payload);
-
       if (editingCustomer) {
-        console.log('STEP B: Updating existing customer');
-
         const { error } = await (supabase.from('customers') as any)
           .update(payload)
           .eq('id', editingCustomer.id);
 
-        console.log('STEP C: Update result:', error);
-
         if (error) throw error;
 
-        toast({
-          title: 'Updated',
-          description: `${formData.name} updated.`,
-        });
+        // Keep the profiles table in sync so the customer's name/email
+        // reflects immediately in their top bar without requiring a re-login.
+        if (editingCustomer.user_id) {
+          await (supabase.from('profiles') as any)
+            .update({ name: formData.name, email: formData.email })
+            .eq('id', editingCustomer.user_id);
+        }
+
+        setCustomers(prev => prev.map(c =>
+          c.id === editingCustomer.id ? { ...c, ...payload } : c
+        ));
+
+        toast({ title: 'Updated', description: `${formData.name} updated.` });
+        setDrawerOpen(false);
 
       } else {
-        console.log('STEP D: Creating new customer');
-
-        // ✅ FIXED: no DB call → no RLS issue
         const newEmployeeId = `EMP-${Date.now()}`;
-        console.log('STEP E: Generated employee ID:', newEmployeeId);
 
-        // getSession() makes a network call which can hang.
-        // Read the token directly from localStorage instead.
-        const storageKey = Object.keys(localStorage).find(k => k.startsWith('sb-') && k.endsWith('-auth-token'));
-        const rawSession = storageKey ? JSON.parse(localStorage.getItem(storageKey) ?? '{}') : null;
-        const accessToken = rawSession?.access_token ?? null;
-        console.log('STEP F: Access token found:', !!accessToken);
-
+        const accessToken = await getAccessToken();
         if (!accessToken) {
           throw new Error('No auth session found. Please sign out and sign in again.');
         }
 
         const controller = new AbortController();
-        const timeout = setTimeout(() => {
-          console.error('⛔ Request timed out');
-          controller.abort();
-        }, 15000);
+        const timeout = setTimeout(() => controller.abort(), 15000);
 
         let apiRes: Response;
-
         try {
-          console.log('STEP G: Calling API');
-
           apiRes = await fetch('/api/create-user', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               Authorization: `Bearer ${accessToken}`,
             },
-            body: JSON.stringify({
-              ...payload,
-              employee_id: newEmployeeId,
-            }),
+            body: JSON.stringify({ ...payload, employee_id: newEmployeeId }),
             signal: controller.signal,
           });
-
         } catch (err: any) {
-          console.error('STEP H: FETCH ERROR:', err);
-
           if (err.name === 'AbortError') {
             throw new Error('Request timed out. Backend not responding.');
           }
-
           throw err;
         } finally {
           clearTimeout(timeout);
         }
-
-        console.log('STEP I: API status:', apiRes.status);
 
         let result;
         try {
@@ -373,35 +353,23 @@ export default function CustomersPage() {
           throw new Error('Invalid server response');
         }
 
-        console.log('STEP J: API response:', result);
-
         if (!apiRes.ok) {
           throw new Error(result.error || 'Failed to create customer');
         }
 
-        console.log('STEP K: SUCCESS');
-
-        toast({
-          title: 'Added',
-          description: `${formData.name} added successfully`,
-        });
-
+        toast({ title: 'Added', description: `${formData.name} added successfully` });
         setDrawerOpen(false);
-        setTimeout(() => window.location.reload(), 500);
+        await fetchCustomers();
       }
 
     } catch (err: any) {
-      console.error('FINAL ERROR:', err);
-
       toast({
         title: 'Error',
         description: err?.message || 'Something went wrong',
-        variant: 'destructive'
+        variant: 'destructive',
       });
-
     } finally {
       setSaving(false);
-      console.log('STEP Z: Done');
     }
   };
 

@@ -9,6 +9,7 @@ import QuarterCard from '@/components/QuarterCard';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/supabase/client';
 import { invalidateActiveQuarter } from '@/hooks/use-active-quarter';
+import { getAccessToken } from '@/lib/get-access-token';
 import { cn } from '@/lib/utils';
 import type { Customer, Quarter, FeedbackAssignment } from '@/types/database.types';
 
@@ -204,9 +205,7 @@ export default function SendFeedbackPage() {
         .filter(c => selectedIds.includes(c.id))
         .map(c => ({ name: c.name, email: c.email, phone: c.phone ?? null }));
 
-      const storageKey = Object.keys(localStorage).find(k => k.startsWith('sb-') && k.endsWith('-auth-token'));
-      const rawSession = storageKey ? JSON.parse(localStorage.getItem(storageKey) ?? '{}') : null;
-      const accessToken = rawSession?.access_token ?? null;
+      const accessToken = await getAccessToken();
 
       const emailRes = await fetch('/api/send-feedback-email', {
         method: 'POST',
@@ -308,9 +307,7 @@ export default function SendFeedbackPage() {
         .filter(Boolean)
         .map(c => ({ name: c!.name, email: c!.email, phone: c!.phone ?? null }));
 
-      const storageKey = Object.keys(localStorage).find(k => k.startsWith('sb-') && k.endsWith('-auth-token'));
-      const rawSession = storageKey ? JSON.parse(localStorage.getItem(storageKey) ?? '{}') : null;
-      const accessToken = rawSession?.access_token ?? null;
+      const accessToken = await getAccessToken();
 
       const quarterLabel = quarters.find(q => q.id === quarterId)?.label ?? quarterId;
 

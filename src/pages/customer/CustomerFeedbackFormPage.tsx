@@ -283,12 +283,16 @@ export default function CustomerFeedbackFormPage() {
       .update({ status: 'submitted', submitted_at: now })
       .eq('id', assignmentId);
 
-    // Reflect the change in the list behind this detail view
+    // Reflect the change in both the list and the open detail view
     setAssignments(prev => prev.map(item =>
       item.assignment.id === assignmentId
         ? { ...item, assignment: { ...item.assignment, status: 'submitted' as any, submitted_at: now } }
         : item
     ));
+    setPageData(prev => prev
+      ? { ...prev, assignment: { ...prev.assignment, status: 'submitted' as any, submitted_at: now } }
+      : prev
+    );
 
     setSubmittedAt(new Date());
     setSubmitting(false);

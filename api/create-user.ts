@@ -3,16 +3,12 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  console.log('--- API START ---');
-
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
   try {
     const authHeader = req.headers.authorization;
-    console.log('STEP 1: Auth header:', authHeader);
-
     if (!authHeader) {
       return res.status(401).json({ error: 'No auth header' });
     }
@@ -23,16 +19,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       { global: { headers: { Authorization: authHeader } } }
     );
 
-    const { data: { user }, error: userError } = await supabaseClient.auth.getUser();
-    console.log('STEP 2: User:', user, userError);
-
+    const { data: { user } } = await supabaseClient.auth.getUser();
     if (!user) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
-
-    // ✅ TEMP: skip role check to avoid RLS issues
-    // You can re-add later
-    // ----------------------------------------
 
     const {
       name,
@@ -44,10 +34,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       car_registration_number,
       start_date,
       end_date,
-      is_active
+      is_active,
     } = req.body;
 
-    console.log('STEP 3: Body:', req.body);
+    if (!name || !email) {
+      return res.status(400).json({ error: 'Name and email are required' });
+    }
+
+    // Use phone as default password; fall back to a placeholder if phone is absent.
+    // Supabase requires a password of at least 6 characters.
+    const password = (phone ?? '').trim();
+    if (password.length < 6) {
+      return res.status(400).json({ error: 'Phone number is required and must be at least 6 characters (used as initial password)' });
+    }
 
     const supabaseAdmin = createClient(
       process.env.SUPABASE_URL!,
@@ -55,61 +54,54 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
 
-    console.log('STEP 4: Creating auth user');
-
-    const { data: authData, error: authError } =
-      await supabaseAdmin.auth.admin.createUser({
-        email,
-        password: phone,
-        email_confirm: true,
-        user_metadata: { name },
-      });
-
-    console.log('STEP 5:', authData, authError);
+    const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { name },
+    });
 
     if (authError) throw authError;
 
     const userId = authData.user?.id;
-    if (!userId) throw new Error('No user ID');
-
-    console.log('STEP 6: Insert role');
+    if (!userId) throw new Error('No user ID returned from auth');
 
     const { error: roleError } = await supabaseAdmin
       .from('user_roles')
       .insert({ user_id: userId, role: 'customer' });
 
-    if (roleError) throw roleError;
-
-    console.log('STEP 7: Insert customer');
+    if (roleError) {
+      await supabaseAdmin.auth.admin.deleteUser(userId);
+      throw new Error(`Failed to assign role: ${roleError.message}`);
+    }
 
     const { data: customer, error: customerError } = await supabaseAdmin
       .from('customers')
       .insert({
         name,
         email,
-        phone,
+        phone: phone || null,
         employee_id,
         expat_type,
-        allocated_car,
-        car_registration_number,
-        start_date,
-        end_date,
+        allocated_car: allocated_car || null,
+        car_registration_number: car_registration_number || null,
+        start_date: start_date || null,
+        end_date: end_date || null,
         is_active,
         user_id: userId,
       })
       .select()
       .single();
 
-    console.log('STEP 8:', customer, customerError);
-
-    if (customerError) throw customerError;
-
-    console.log('--- SUCCESS ---');
+    if (customerError) {
+      await supabaseAdmin.auth.admin.deleteUser(userId);
+      throw new Error(`Failed to create customer record: ${customerError.message}`);
+    }
 
     return res.status(200).json({ success: true, customer });
 
   } catch (err: any) {
-    console.error('FINAL ERROR:', err);
+    console.error('[create-user]', err.message);
     return res.status(500).json({ error: err.message });
   }
 }
