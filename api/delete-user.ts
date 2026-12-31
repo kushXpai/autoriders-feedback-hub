@@ -1,6 +1,7 @@
 // api/delete-user.ts
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
+import { canManageUser } from './_lib/roles.js';
 
 function isValidUUID(str: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
@@ -56,6 +57,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       process.env.SUPABASE_SERVICE_ROLE_KEY!,
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
+
+    if (!(await canManageUser(supabaseAdmin, roleData.role, userId))) {
+      return res.status(403).json({ error: 'You cannot delete a user with a higher role than yours' });
+    }
 
     // ── Step 1: Nullify user_id in customers (keep customer record) ───────────
     const { error: customerError } = await supabaseAdmin

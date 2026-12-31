@@ -1,7 +1,7 @@
 // src/pages/admin/CustomersPage.tsx
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Plus, Trash2, Pencil, MoreVertical, Users, UserCheck, UserX, Filter, Upload, Download, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
+import { Search, Plus, Trash2, Pencil, MoreVertical, Users, UserCheck, UserX, Filter, Upload } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import BulkImportDialog from '@/components/BulkImportDialog';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/supabase/client';
 import { getAccessToken } from '@/lib/get-access-token';
@@ -45,117 +46,14 @@ interface FormData {
   end_date: string;
 }
 
-// ── Bulk upload row ───────────────────────────────────────────────────────────
-interface BulkRow {
-  name: string;
-  email: string;
-  phone: string;
-  password: string;
-  expat_type: 'new' | 'existing';
-  allocated_car: string;
-  car_registration_number: string;
-  start_date: string;
-  end_date: string;
-  is_active: boolean;
-  // validation state
-  _rowNum: number;
-  _errors: string[];
-}
-
-interface BulkResult {
-  row: number;
-  email: string;
-  success: boolean;
-  error?: string;
-}
-
 const EMPTY_FORM: FormData = {
   name: '', email: '', phone: '', expat_type: 'existing',
   is_active: true, allocated_car: '', car_registration_number: '', start_date: '', end_date: '',
 };
 
-// ── CSV column aliases (case-insensitive) ──────────────────────────────────
-const COL_MAP: Record<string, keyof BulkRow> = {
-  name: 'name', 'full name': 'name', fullname: 'name',
-  email: 'email', 'e-mail': 'email',
-  phone: 'phone', mobile: 'phone', 'phone number': 'phone',
-  password: 'password', pass: 'password',
-  expat: 'expat_type', 'expat type': 'expat_type', expattype: 'expat_type',
-  'allocated car': 'allocated_car', allocatedcar: 'allocated_car', car: 'allocated_car',
-  'registration number': 'car_registration_number', 'car registration number': 'car_registration_number',
-  registration: 'car_registration_number', 'reg number': 'car_registration_number',
-  'start date': 'start_date', startdate: 'start_date', start: 'start_date',
-  'end date': 'end_date', enddate: 'end_date', end: 'end_date',
-  'active status': 'is_active', active: 'is_active', status: 'is_active', isactive: 'is_active',
-};
-
-function parseCSV(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = '';
-  let inQuotes = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === '"') {
-      if (inQuotes && text[i + 1] === '"') { cell += '"'; i++; }
-      else inQuotes = !inQuotes;
-    } else if (ch === ',' && !inQuotes) {
-      row.push(cell); cell = '';
-    } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
-      if (ch === '\r' && text[i + 1] === '\n') i++;
-      row.push(cell); cell = '';
-      if (row.some(c => c.trim())) rows.push(row);
-      row = [];
-    } else {
-      cell += ch;
-    }
-  }
-  if (cell || row.length) { row.push(cell); if (row.some(c => c.trim())) rows.push(row); }
-  return rows;
-}
-
-function parseExcel(buffer: ArrayBuffer): Promise<string[][]> {
-  // Minimal XLSX parser — reads the shared strings + first sheet
-  // We use a dynamic import of the sheetjs-style parser embedded here
-  // to avoid adding a dependency. For production, install 'xlsx' and use that.
-  return new Promise((resolve, reject) => {
-    try {
-      // Try to use globally available XLSX (if loaded) otherwise fall back
-      const XLSXLib = (window as any).XLSX;
-      if (!XLSXLib) {
-        reject(new Error('Please install the xlsx package or upload a CSV file instead.'));
-        return;
-      }
-      const wb = XLSXLib.read(buffer, { type: 'array' });
-      const ws = wb.Sheets[wb.SheetNames[0]];
-      const data: string[][] = XLSXLib.utils.sheet_to_json(ws, { header: 1, defval: '' });
-      resolve(data as string[][]);
-    } catch (e: any) {
-      reject(new Error(`Failed to parse Excel: ${e.message}`));
-    }
-  });
-}
-
-function parseBool(val: string): boolean {
-  const v = val.trim().toLowerCase();
-  return v === 'true' || v === '1' || v === 'yes' || v === 'active' || v === 'y';
-}
-
-function validateRow(row: BulkRow): string[] {
-  const errs: string[] = [];
-  if (!row.name?.trim()) errs.push('Name required');
-  if (!row.email?.trim()) errs.push('Email required');
-  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) errs.push('Invalid email');
-  if (!row.phone?.trim()) errs.push('Phone required');
-  const pwd = row.password?.trim() || row.phone?.trim();
-  if (!pwd || pwd.length < 6) errs.push('Password/phone must be ≥6 chars');
-  return errs;
-}
-
 export default function CustomersPage() {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
@@ -168,13 +66,7 @@ export default function CustomersPage() {
   const [formData, setFormData] = useState<FormData>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
 
-  // ── Bulk upload state ─────────────────────────────────────────────────────
   const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
-  const [bulkRows, setBulkRows] = useState<BulkRow[]>([]);
-  const [bulkUploading, setBulkUploading] = useState(false);
-  const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
-  const [bulkResults, setBulkResults] = useState<BulkResult[] | null>(null);
-  const [parseError, setParseError] = useState<string | null>(null);
 
   // ─── Fetch ────────────────────────────────────────────────────────────────
   const fetchCustomers = async () => {
@@ -388,17 +280,11 @@ export default function CustomersPage() {
           <Button onClick={openAdd} className="bg-accent hover:bg-accent/90 text-accent-foreground">
             <Plus className="w-4 h-4 mr-1.5" /> Add Customer
           </Button>
+          <Button variant="outline" onClick={() => setBulkDialogOpen(true)}>
+            <Upload className="w-4 h-4 mr-1.5" /> Bulk Upload
+          </Button>
         </div>
       </div>
-
-      {/* Parse error banner */}
-      {parseError && (
-        <div className="flex items-center gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-sm text-destructive">
-          <XCircle className="w-4 h-4 shrink-0" />
-          {parseError}
-          <button onClick={() => setParseError(null)} className="ml-auto text-xs underline">Dismiss</button>
-        </div>
-      )}
 
       {/* Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
@@ -539,6 +425,13 @@ export default function CustomersPage() {
           </Table>
         )}
       </div>
+
+      <BulkImportDialog
+        open={bulkDialogOpen}
+        onOpenChange={setBulkDialogOpen}
+        onImported={fetchCustomers}
+        existingEmails={customers.map(c => c.email)}
+      />
 
       {/* Delete Dialog */}
       <Dialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>

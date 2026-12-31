@@ -101,20 +101,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Only respond to changes AFTER the initial restore is done.
     // SIGNED_IN on first load is already handled by getSession() above;
     // listening for it here too causes the race that freezes the app.
+    // IMPORTANT: this callback must stay synchronous and must not call Supabase
+    // directly. Supabase holds its auth lock while it runs, so any query made
+    // here waits on that lock and every later getSession() hangs forever
+    // (e.g. the "Saving…" button never finishing). Defer with setTimeout.
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
+      (event, session) => {
         // Ignore events that fire before restoreSession finishes
         if (!sessionRestored.current) return;
 
         if (event === 'SIGNED_IN' && session?.user) {
-          await loadUserProfile(session.user.id);
+          const userId = session.user.id;
+          setTimeout(() => { if (mounted) loadUserProfile(userId); }, 0);
         } else if (event === 'SIGNED_OUT') {
           setUser(null);
-        } else if (event === 'TOKEN_REFRESHED' && session?.user) {
-          // Session token was silently refreshed — make sure profile is still set
-          if (!user) {
-            await loadUserProfile(session.user.id);
-          }
         }
       }
     );
@@ -123,7 +123,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       mounted = false;
       subscription.unsubscribe();
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadUserProfile]);
 
   /* ---------------- LOGIN ---------------- */

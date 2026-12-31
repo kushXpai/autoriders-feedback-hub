@@ -1,6 +1,7 @@
 // api/update-password.ts
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
+import { canManageUser } from './_lib/roles.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -50,6 +51,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       process.env.SUPABASE_SERVICE_ROLE_KEY!,
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
+
+    // Changing your own password is always allowed
+    if (userId !== user.id && !(await canManageUser(supabaseAdmin, roleData.role, userId))) {
+      return res.status(403).json({ error: "You cannot reset the password of a user with a higher role than yours" });
+    }
 
     const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, { password: newPassword });
     if (error) throw error;

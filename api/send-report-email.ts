@@ -284,7 +284,7 @@ function buildPDF(payload: SendReportEmailRequest): Promise<Buffer> {
       rect(0, 0, PW, 46, C.darkBg);
 
       // Try to load logo from project public folder (Vercel serves from /public)
-      const logoPath = path.join(process.cwd(), 'public', 'autoriders.webp');
+      const logoPath = path.join(process.cwd(), 'public', 'autoriders.png');
       if (fs.existsSync(logoPath)) {
         try {
           // Draw logo on the left, vertically centred in the bar
@@ -331,7 +331,7 @@ function buildPDF(payload: SendReportEmailRequest): Promise<Buffer> {
     rect(0, 0, PW, 72, C.darkBg);
 
     // Logo
-    const logoPath = path.join(process.cwd(), 'public', 'autoriders.webp');
+    const logoPath = path.join(process.cwd(), 'public', 'autoriders.png');
     if (fs.existsSync(logoPath)) {
       try {
         doc.image(logoPath, M, 10, { fit: [130, 36], align: 'left', valign: 'center' });

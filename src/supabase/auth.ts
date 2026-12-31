@@ -10,6 +10,8 @@ export const signIn = async (
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
     console.error('Login error:', error.message);
+    // Only a 400 means the credentials were rejected; anything else is a server or network problem
+    if (error.status !== 400) throw error;
     return null;
   }
   if (!data.user) return null;

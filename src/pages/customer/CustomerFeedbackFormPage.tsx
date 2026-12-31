@@ -4,6 +4,7 @@ import { CheckCircle2, Loader2, ChevronLeft, Clock, CheckCircle } from 'lucide-r
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { supabase } from '@/supabase/client';
+import { submitFeedback } from '@/lib/submit-feedback';
 import { cn } from '@/lib/utils';
 import type {
   FeedbackAssignment, Question, FeedbackResponse, QuestionSection,
@@ -260,28 +261,15 @@ export default function CustomerFeedbackFormPage() {
       score:         answers[q.id],
     }));
 
-    const { error: respError } = await (supabase as any)
-      .from('feedback_responses')
-      .insert(responseRows);
-
-    if (respError) {
-      console.error('Error saving responses:', respError.message);
-      setSubmitError('Failed to save your responses. Please try again.');
+    let now: string;
+    try {
+      now = await submitFeedback(assignmentId, responseRows, comment);
+    } catch (err: any) {
+      console.error('Error submitting feedback:', err.message);
+      setSubmitError('Failed to submit your feedback. Please try again.');
       setSubmitting(false);
       return;
     }
-
-    if (comment.trim()) {
-      await (supabase as any).from('feedback_comments').insert({
-        assignment_id: assignmentId,
-        comment:       comment.trim(),
-      });
-    }
-
-    const now = new Date().toISOString();
-    await (supabase.from('feedback_assignments') as any)
-      .update({ status: 'submitted', submitted_at: now })
-      .eq('id', assignmentId);
 
     // Reflect the change in both the list and the open detail view
     setAssignments(prev => prev.map(item =>

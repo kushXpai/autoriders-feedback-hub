@@ -141,7 +141,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(403).json({ error: 'Unable to verify role' });
     }
 
-    if (roleData.role !== 'admin') {
+    if (!['admin', 'superadmin'].includes(roleData.role)) {
       return res.status(403).json({ error: 'Admin access required' });
     }
 
@@ -165,16 +165,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     );
 
-    // ── Get last employee ID ──────────────────────────────────
-    const { data: lastRaw } = await supabaseAdmin
-      .from('customers')
-      .select('employee_id')
-      .order('id', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    let lastNum =
-      parseInt(((lastRaw as any)?.employee_id ?? 'EMP-0000').replace('EMP-', ''), 10) || 0;
+    // Same ID scheme as single "Add Customer"; unique across upload batches
+    const idBase = Date.now();
 
     // ── Batch processing ──────────────────────────────────────
     const BATCH_SIZE = 5;
@@ -191,7 +183,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           if (!u.email?.trim()) return { row: rowNum, email: u.email ?? '', success: false, error: 'Missing email' };
           if (!u.phone?.trim()) return { row: rowNum, email: u.email, success: false, error: 'Missing phone' };
 
-          const employeeId = `EMP-${String(lastNum + i + batchIdx + 1).padStart(4, '0')}`;
+          const employeeId = `EMP-${idBase + i + batchIdx}`;
 
           try {
             await createOneUser(supabaseAdmin, u, employeeId);

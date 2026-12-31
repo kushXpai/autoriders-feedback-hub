@@ -320,6 +320,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // ── Step D: Create Nodemailer transporter ─────────────────────────────
     const transporter = nodemailer.createTransport({
+      pool: true,
+      maxConnections: 3,
       host: 'smtp.gmail.com',
       port: 587,
       secure: false,
@@ -332,10 +334,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // ── Step E: Send one email per customer ───────────────────────────────
     const results: EmailResult[] = [];
 
-    for (const customer of customers) {
+    await Promise.all(customers.map(async customer => {
       if (!customer.email?.includes('@')) {
         results.push({ email: customer.email, success: false, error: 'Invalid email address' });
-        continue;
+        return;
       }
 
       try {
@@ -359,7 +361,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         console.error(`Email failed for ${customer.email}:`, err.message);
         results.push({ email: customer.email, success: false, error: err.message });
       }
-    }
+    }));
+    transporter.close();
 
     const succeeded = results.filter(r => r.success).length;
     console.log(`Emails sent: ${succeeded}/${customers.length}`);

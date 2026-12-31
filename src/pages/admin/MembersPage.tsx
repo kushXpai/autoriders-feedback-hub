@@ -3,6 +3,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { Plus, Search, Trash2, KeyRound, ChevronDown, Shield, UserCog, Users, Eye, EyeOff, Loader2, X, MoreHorizontal } from 'lucide-react';
 import { supabase } from '@/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { getAccessToken } from '@/lib/get-access-token';
+import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -36,10 +38,9 @@ function getRoleConfig(role: AppRole) {
 interface AddMemberModalProps {
   onClose: () => void;
   onSuccess: () => void;
-  token: string;
 }
 
-function AddMemberModal({ onClose, onSuccess, token }: AddMemberModalProps) {
+function AddMemberModal({ onClose, onSuccess }: AddMemberModalProps) {
   const [form, setForm] = useState({ name: '', email: '', password: '', role: 'user' as AppRole });
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -63,7 +64,7 @@ function AddMemberModal({ onClose, onSuccess, token }: AddMemberModalProps) {
     try {
       const res = await fetch('/api/create-member', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: token },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await getAccessToken()}` },
         body: JSON.stringify({ name: form.name, email: form.email, password: form.password, role: form.role }),
       });
       const data = await res.json();
@@ -191,10 +192,9 @@ function AddMemberModal({ onClose, onSuccess, token }: AddMemberModalProps) {
 interface ResetPasswordModalProps {
   member: Member;
   onClose: () => void;
-  token: string;
 }
 
-function ResetPasswordModal({ member, onClose, token }: ResetPasswordModalProps) {
+function ResetPasswordModal({ member, onClose }: ResetPasswordModalProps) {
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -208,7 +208,7 @@ function ResetPasswordModal({ member, onClose, token }: ResetPasswordModalProps)
     try {
       const res = await fetch('/api/update-password', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: token },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await getAccessToken()}` },
         body: JSON.stringify({ userId: member.user_id, newPassword: password }),
       });
       const data = await res.json();
@@ -305,13 +305,7 @@ function ConfirmDelete({ member, onClose, onConfirm, loading }: ConfirmDeletePro
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function MembersPage() {
-  const [token, setToken] = useState('');
-
-    useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-        setToken(`Bearer ${data.session?.access_token ?? ''}`);
-    });
-    }, []);
+  const { toast } = useToast();
 
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
@@ -378,7 +372,7 @@ export default function MembersPage() {
     try {
       const res = await fetch('/api/delete-user', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: token },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await getAccessToken()}` },
         body: JSON.stringify({ userId: deleteTarget.user_id }),
       });
       const data = await res.json();
@@ -387,6 +381,8 @@ export default function MembersPage() {
       fetchMembers();
     } catch (err: any) {
       console.error(err);
+      setDeleteTarget(null);
+      toast({ title: 'Could not delete member', description: err.message, variant: 'destructive' });
     } finally {
       setDeleteLoading(false);
     }
@@ -576,8 +572,8 @@ export default function MembersPage() {
       </div>
 
       {/* Modals */}
-      {showAdd && <AddMemberModal token={token} onClose={() => setShowAdd(false)} onSuccess={fetchMembers} />}
-      {resetTarget && <ResetPasswordModal member={resetTarget} token={token} onClose={() => setResetTarget(null)} />}
+      {showAdd && <AddMemberModal onClose={() => setShowAdd(false)} onSuccess={fetchMembers} />}
+      {resetTarget && <ResetPasswordModal member={resetTarget} onClose={() => setResetTarget(null)} />}
       {deleteTarget && (
         <ConfirmDelete
           member={deleteTarget}

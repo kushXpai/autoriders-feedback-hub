@@ -15,6 +15,16 @@
   ],
   "functions": {
     "api/send-report-email.ts": {
+      "maxDuration": 60,
+      "includeFiles": "public/autoriders.png"
+    },
+    "api/send-feedback-email.ts": {
+      "maxDuration": 60
+    },
+    "api/send-reminder-email.ts": {
+      "maxDuration": 60
+    },
+    "api/bulk-create-users.ts": {
       "maxDuration": 60
     }
   }

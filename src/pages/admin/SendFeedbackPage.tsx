@@ -9,7 +9,7 @@ import QuarterCard from '@/components/QuarterCard';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/supabase/client';
 import { invalidateActiveQuarter } from '@/hooks/use-active-quarter';
-import { getAccessToken } from '@/lib/get-access-token';
+import { sendEmailBatches } from '@/lib/send-email-batches';
 import { cn } from '@/lib/utils';
 import type { Customer, Quarter, FeedbackAssignment } from '@/types/database.types';
 
@@ -205,30 +205,19 @@ export default function SendFeedbackPage() {
         .filter(c => selectedIds.includes(c.id))
         .map(c => ({ name: c.name, email: c.email, phone: c.phone ?? null }));
 
-      const accessToken = await getAccessToken();
+      const { results, sent, error: emailError } = await sendEmailBatches(
+        '/api/send-feedback-email',
+        modalQuarterObj?.label ?? modalQuarter,
+        selectedCustomers
+      );
 
-      const emailRes = await fetch('/api/send-feedback-email', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({
-          quarterLabel: modalQuarterObj?.label ?? modalQuarter,
-          appUrl: window.location.origin,
-          customers: selectedCustomers,
-        }),
-      });
+      setEmailResults({ sent, failed: selectedCustomers.length - sent });
 
-      const emailData = await emailRes.json();
-
-      if (emailRes.ok) {
-        setEmailResults({ sent: emailData.sent ?? 0, failed: (emailData.total ?? 0) - (emailData.sent ?? 0) });
-
+      if (sent > 0) {
         // Mark email_sent = true for customers whose email succeeded
-        if (emailData.results && data) {
+        if (data) {
           const successEmails = new Set(
-            (emailData.results as { email: string; success: boolean }[])
+            results
               .filter(r => r.success)
               .map(r => r.email)
           );
@@ -250,18 +239,16 @@ export default function SendFeedbackPage() {
           }
         }
 
-        toast({
-          title: 'Forms assigned & emails sent!',
-          description: `${rows.length} customer(s) assigned. ${emailData.sent} email(s) delivered for ${modalQuarterObj?.label}.`,
-        });
-      } else {
-        // Assignments succeeded but emails failed — still a partial success
-        toast({
-          title: 'Assigned, but email failed',
-          description: emailData.error ?? 'Could not send notification emails. Assignments were saved.',
-          variant: 'destructive',
-        });
       }
+
+      const failed = selectedCustomers.length - sent;
+      toast({
+        title: failed === 0 ? 'Forms assigned & emails sent!' : 'Assigned, but some emails failed',
+        description: failed === 0
+          ? `${rows.length} customer(s) assigned. ${sent} email(s) delivered for ${modalQuarterObj?.label}.`
+          : `${rows.length} customer(s) assigned. ${sent} email(s) sent, ${failed} failed: ${emailError}`,
+        variant: failed === 0 ? 'default' : 'destructive',
+      });
     } catch (emailErr: any) {
       // Don't block the user — assignments are saved, emails just didn't fire
       toast({
@@ -307,37 +294,22 @@ export default function SendFeedbackPage() {
         .filter(Boolean)
         .map(c => ({ name: c!.name, email: c!.email, phone: c!.phone ?? null }));
 
-      const accessToken = await getAccessToken();
-
       const quarterLabel = quarters.find(q => q.id === quarterId)?.label ?? quarterId;
 
-      const emailRes = await fetch('/api/send-reminder-email', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({
-          quarterLabel,
-          appUrl: window.location.origin,
-          customers: pendingCustomers,
-        }),
+      const { sent, error: emailError } = await sendEmailBatches(
+        '/api/send-reminder-email',
+        quarterLabel,
+        pendingCustomers
+      );
+
+      const failed = pendingCustomers.length - sent;
+      toast({
+        title: failed === 0 ? 'Reminders sent!' : 'Some reminders failed',
+        description: failed === 0
+          ? `${sent} reminder(s) sent to pending customers for ${quarterLabel}.`
+          : `${sent} sent, ${failed} failed: ${emailError}`,
+        variant: failed === 0 ? 'default' : 'destructive',
       });
-
-      const emailData = await emailRes.json();
-
-      if (emailRes.ok) {
-        toast({
-          title: 'Reminders sent!',
-          description: `${emailData.sent} reminder(s) sent to pending customers for ${quarterLabel}.`,
-        });
-      } else {
-        toast({
-          title: 'Failed to send reminders',
-          description: emailData.error ?? 'Could not send reminder emails.',
-          variant: 'destructive',
-        });
-      }
     } catch (err: any) {
       toast({
         title: 'Error sending reminders',
